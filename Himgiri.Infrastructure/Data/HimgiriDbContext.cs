@@ -130,6 +130,7 @@ public class HimgiriDbContext : DbContext, IDataProtectionKeyContext
             e.Property(x => x.Url).HasMaxLength(2000);
             e.Property(x => x.Payload).HasColumnType("text");
             e.Property(x => x.Response).HasColumnType("text");
+            e.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).IsRequired(false).OnDelete(DeleteBehavior.SetNull);
             e.HasIndex(x => new { x.OrganizationId, x.CreatedAt });
         });
 
@@ -156,7 +157,7 @@ public class HimgiriDbContext : DbContext, IDataProtectionKeyContext
             e.Property(x => x.Mrp).HasPrecision(10, 2);
             e.Property(x => x.Unit).HasMaxLength(50).HasDefaultValue("Pieces (Pcs)");
             e.HasOne(x => x.Organization).WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
-            e.HasOne(x => x.Category).WithMany(c => c.Items).HasForeignKey(x => x.CategoryId);
+            e.HasOne(x => x.Category).WithMany(c => c.Items).HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.GstRate)
              .WithMany()
              .HasForeignKey(x => x.GstRateId)
@@ -170,6 +171,7 @@ public class HimgiriDbContext : DbContext, IDataProtectionKeyContext
         modelBuilder.Entity<ItemGrade>(e =>
         {
             e.HasKey(ig => new { ig.ItemId, ig.GradeId });
+            e.HasOne<Organization>().WithMany().HasForeignKey(ig => ig.OrganizationId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(ig => ig.Item).WithMany(i => i.ItemGrades).HasForeignKey(ig => ig.ItemId);
             e.HasOne(ig => ig.Grade).WithMany(g => g.ItemGrades).HasForeignKey(ig => ig.GradeId);
             e.HasIndex(ig => new { ig.OrganizationId, ig.GradeId });
@@ -235,8 +237,9 @@ public class HimgiriDbContext : DbContext, IDataProtectionKeyContext
             e.Property(x => x.IgstAmount).HasPrecision(18, 2);
             e.Property(x => x.CessAmount).HasPrecision(18, 2);
             e.Property(x => x.LineTotal).HasPrecision(18, 2);
+            e.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Order).WithMany(x => x.Items).HasForeignKey(x => x.OrderId);
-            e.HasOne(x => x.Item).WithMany(x => x.OrderItems).HasForeignKey(x => x.ItemId);
+            e.HasOne(x => x.Item).WithMany(x => x.OrderItems).HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.OrganizationId, x.OrderId });
         });
 
@@ -344,7 +347,8 @@ public class HimgiriDbContext : DbContext, IDataProtectionKeyContext
         modelBuilder.Entity<StockLog>(e =>
         {
             e.HasKey(x => x.Id);
-            e.HasOne(x => x.Item).WithMany(x => x.StockLogs).HasForeignKey(x => x.ItemId);
+            e.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Item).WithMany(x => x.StockLogs).HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.OrganizationId, x.CreatedAt });
             e.HasIndex(x => new { x.OrganizationId, x.ItemId });
         });
@@ -353,6 +357,7 @@ public class HimgiriDbContext : DbContext, IDataProtectionKeyContext
         modelBuilder.Entity<Supplier>(e =>
         {
             e.HasKey(x => x.Id);
+            e.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.OrganizationId, x.IsDeleted });
         });
 
@@ -361,7 +366,8 @@ public class HimgiriDbContext : DbContext, IDataProtectionKeyContext
         {
             e.HasKey(x => x.Id);
             e.Property(x => x.TotalCost).HasPrecision(10, 2);
-            e.HasOne(x => x.Supplier).WithMany(x => x.PurchaseOrders).HasForeignKey(x => x.SupplierId);
+            e.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Supplier).WithMany(x => x.PurchaseOrders).HasForeignKey(x => x.SupplierId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.OrganizationId, x.SupplierId });
         });
 
@@ -371,8 +377,9 @@ public class HimgiriDbContext : DbContext, IDataProtectionKeyContext
             e.HasKey(x => x.Id);
             e.Property(x => x.UnitCost).HasPrecision(10, 2);
             e.Property(x => x.LineTotal).HasPrecision(10, 2);
+            e.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.PurchaseOrder).WithMany(x => x.Items).HasForeignKey(x => x.PurchaseOrderId);
-            e.HasOne(x => x.Item).WithMany(x => x.PurchaseOrderItems).HasForeignKey(x => x.ItemId);
+            e.HasOne(x => x.Item).WithMany(x => x.PurchaseOrderItems).HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.OrganizationId, x.PurchaseOrderId });
         });
 
@@ -395,7 +402,8 @@ public class HimgiriDbContext : DbContext, IDataProtectionKeyContext
             e.Property(x => x.NewPrice).HasPrecision(10, 2);
             e.Property(x => x.OldMrp).HasPrecision(10, 2);
             e.Property(x => x.NewMrp).HasPrecision(10, 2);
-            e.HasOne(x => x.Item).WithMany().HasForeignKey(x => x.ItemId);
+            e.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Item).WithMany().HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.OrganizationId, x.ItemId });
         });
 
@@ -403,6 +411,7 @@ public class HimgiriDbContext : DbContext, IDataProtectionKeyContext
         modelBuilder.Entity<OrderStatusHistory>(e =>
         {
             e.HasKey(x => x.Id);
+            e.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Order).WithMany(o => o.StatusHistories).HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => new { x.OrganizationId, x.OrderId });
         });
@@ -423,6 +432,7 @@ public class HimgiriDbContext : DbContext, IDataProtectionKeyContext
         modelBuilder.Entity<SchoolKitItem>(e =>
         {
             e.HasKey(ski => new { ski.SchoolKitId, ski.ItemId });
+            e.HasOne<Organization>().WithMany().HasForeignKey(ski => ski.OrganizationId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(ski => ski.SchoolKit).WithMany(sk => sk.KitItems).HasForeignKey(ski => ski.SchoolKitId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(ski => ski.Item).WithMany().HasForeignKey(ski => ski.ItemId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(ski => new { ski.OrganizationId, ski.SchoolKitId });
