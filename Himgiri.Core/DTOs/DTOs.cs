@@ -7,9 +7,19 @@ public record LoginRequest(string Email, string Password);
 
 public record LoginResponse(
     string Token,
+    string RefreshToken,
     string Name,
     string Email,
     AdminRole Role,
+    DateTime ExpiresAt,
+    System.Collections.Generic.IReadOnlyList<string>? Permissions = null
+);
+
+public record RefreshTokenRequest(string RefreshToken);
+
+public record RefreshTokenResponse(
+    string Token,
+    string RefreshToken,
     DateTime ExpiresAt
 );
 
@@ -34,7 +44,8 @@ public record ItemDto(
     bool IsActive,
     DateTime CreatedAt,
     DateTime? CompletedAt,
-    Guid? GstRateId = null
+    Guid? GstRateId = null,
+    int? LowStockThreshold = null
 );
 
 public record CreateItemRequest(
@@ -52,7 +63,8 @@ public record CreateItemRequest(
     Guid CategoryId,
     System.Collections.Generic.List<Guid> GradeIds,
     bool IsActive,
-    Guid? GstRateId
+    Guid? GstRateId,
+    int? LowStockThreshold
 );
 
 public record CatalogItemDto(
@@ -73,7 +85,8 @@ public record CatalogItemDto(
     string GradeNames,
     bool IsActive,
     DateTime CreatedAt,
-    DateTime? CompletedAt
+    DateTime? CompletedAt,
+    int? LowStockThreshold
 );
 
 public record PriceAuditLogDto(
@@ -115,6 +128,7 @@ public record StockLogDto(
     int NewQty,
     string ChangedBy,
     string Reason,
+    string Note,
     DateTime CreatedAt
 );
 
@@ -165,18 +179,23 @@ public record CreateOrderRequest(
     string AddressLine2,
     string City,
     string Pincode,
+    Guid CustomerStateId,
+    string? CustomerGstin,
     Guid? GradeId,
     List<OrderItemRequest> Items,
-    bool IncludeDelivery
+    bool IsHomeDelivery
 );
 
-public record OrderItemRequest(Guid ItemId, int Quantity);
+public record OrderItemRequest(Guid ItemId, int Quantity, bool IsKitItem);
 
 public record OrderSummaryDto(
     Guid Id,
     string InvoiceNumber,
     string CustomerName,
     string Mobile,
+    string Email,
+    string? GradeName,
+    bool IsHomeDelivery,
     decimal GrandTotal,
     OrderStatus Status,
     PaymentStatus PaymentStatus,
@@ -204,7 +223,16 @@ public record OrderDetailDto(
     string? JodoPaymentId,
     string? AdminNotes,
     DateTime CreatedAt,
-    List<OrderItemDto> Items
+    List<OrderItemDto> Items,
+    List<OrderStatusHistoryDto> StatusHistories
+);
+
+public record OrderStatusHistoryDto(
+    string? FromStatus,
+    string ToStatus,
+    string ChangedBy,
+    string? Note,
+    DateTime CreatedAt
 );
 
 public record OrderItemDto(
@@ -216,7 +244,8 @@ public record OrderItemDto(
     decimal GstAmount,
     decimal Cgst,
     decimal Sgst,
-    decimal LineTotal
+    decimal LineTotal,
+    bool IsKitItem
 );
 
 public record BulkInwardRequest(
@@ -286,3 +315,135 @@ public record CreateSchoolKitItemRequest(
     int Quantity
 );
 
+public record StateDto(
+    Guid Id,
+    string StateCode,
+    string StateName,
+    string GstStateCode,
+    bool IsUnionTerritory,
+    bool IsActive
+);
+
+public record VendorSettingsDto(
+    Guid Id,
+    string CompanyName,
+    string Gstin,
+    string Address,
+    string ContactEmail,
+    string ContactPhone,
+    string InvoicePrefix,
+    int LastInvoiceNumber,
+    Guid? StateId,
+    string? StateName,
+    int DefaultLowStockThreshold
+);
+
+public record UpdateVendorSettingsRequest(
+    string CompanyName,
+    string Gstin,
+    string Address,
+    string ContactEmail,
+    string ContactPhone,
+    string InvoicePrefix,
+    Guid? StateId,
+    int DefaultLowStockThreshold
+);
+
+// Jodo webhook payload DTOs
+public record JodoWebhookPayload(
+    [property: System.Text.Json.Serialization.JsonPropertyName("event_id")] string EventId,
+    [property: System.Text.Json.Serialization.JsonPropertyName("event")] string Event,
+    [property: System.Text.Json.Serialization.JsonPropertyName("version")] string Version,
+    [property: System.Text.Json.Serialization.JsonPropertyName("timestamp")] long Timestamp,
+    [property: System.Text.Json.Serialization.JsonPropertyName("payload")] JodoPayloadData Payload
+);
+
+public record JodoPayloadData(
+    [property: System.Text.Json.Serialization.JsonPropertyName("order_id")] string OrderId,
+    [property: System.Text.Json.Serialization.JsonPropertyName("order")] JodoOrderData Order
+);
+
+public record JodoOrderData(
+    [property: System.Text.Json.Serialization.JsonPropertyName("name")] string Name,
+    [property: System.Text.Json.Serialization.JsonPropertyName("phone")] string Phone,
+    [property: System.Text.Json.Serialization.JsonPropertyName("email")] string Email,
+    [property: System.Text.Json.Serialization.JsonPropertyName("identifier")] string? Identifier,
+    [property: System.Text.Json.Serialization.JsonPropertyName("paid_at")] string PaidAt,
+    [property: System.Text.Json.Serialization.JsonPropertyName("status")] string Status,
+    [property: System.Text.Json.Serialization.JsonPropertyName("details")] System.Collections.Generic.List<JodoPaymentDetail> Details,
+    [property: System.Text.Json.Serialization.JsonPropertyName("notes")] System.Collections.Generic.List<JodoNote>? Notes
+);
+
+public record JodoPaymentDetail(
+    [property: System.Text.Json.Serialization.JsonPropertyName("component_type")] string ComponentType,
+    [property: System.Text.Json.Serialization.JsonPropertyName("amount")] decimal Amount
+);
+
+public record JodoNote(
+    [property: System.Text.Json.Serialization.JsonPropertyName("key")] string Key,
+    [property: System.Text.Json.Serialization.JsonPropertyName("value")] string Value
+);
+
+// Payment initiation request/response
+public record InitiatePaymentRequest(Guid OrderId);
+
+public record InitiatePaymentResponse(
+    string JodoOrderId,
+    string RedirectUrl,
+    string? AccessToken = null
+);
+
+// Jodo create order response
+public record JodoCreateOrderResponse(
+    string Status,
+    [property: System.Text.Json.Serialization.JsonPropertyName("data")] JodoOrderResponseData Data
+);
+
+public record JodoOrderResponseData(
+    [property: System.Text.Json.Serialization.JsonPropertyName("order_id")] string OrderId,
+    [property: System.Text.Json.Serialization.JsonPropertyName("redirect_url")] string RedirectUrl
+);
+
+
+public record OrderLookupItemDto(
+    Guid ItemId,
+    string ItemName,
+    int Quantity,
+    decimal LineTotal,
+    bool IsKitItem
+);
+
+// Email Configuration DTOs
+public record EmailSettingsDto(
+    Guid Id,
+    string SmtpHost,
+    int SmtpPort,
+    string? SmtpUsername,
+    string SenderEmail,
+    string SenderName,
+    bool EnableSsl,
+    bool IsConfigured,
+    bool HasPassword
+);
+
+public record UpdateEmailSettingsRequest(
+    string SmtpHost,
+    int SmtpPort,
+    string SenderEmail,
+    string SenderName,
+    string? SmtpPassword,
+    bool EnableSsl,
+    bool IsConfigured,
+    string? SmtpUsername = null
+);
+
+public record TestEmailRequest(
+    string ToEmail,
+    string? SmtpHost = null,
+    int? SmtpPort = null,
+    string? SenderEmail = null,
+    string? SenderName = null,
+    string? SmtpPassword = null,
+    bool? EnableSsl = null,
+    string? SmtpUsername = null
+);

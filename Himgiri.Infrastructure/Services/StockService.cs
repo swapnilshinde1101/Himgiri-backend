@@ -6,6 +6,7 @@ using Himgiri.Core.Models;
 using Himgiri.Infrastructure.Data;
 using Mapster;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Himgiri.Infrastructure.Services;
 
@@ -13,12 +14,14 @@ public class StockService : IStockService
 {
     private readonly HimgiriDbContext _db;
     
-    // Low stock threshold isolated as a constant configuration variable
-    private const int LowStockThreshold = 10;
 
-    public StockService(HimgiriDbContext db)
+
+    private readonly ILogger<StockService>? _logger;
+
+    public StockService(HimgiriDbContext db, ILogger<StockService>? logger = null)
     {
         _db = db;
+        _logger = logger;
     }
 
     public async Task<JsonModel<bool>> UpdateStockAsync(Guid itemId, UpdateStockRequest request, string changedBy, CancellationToken ct = default)
@@ -95,8 +98,9 @@ public class StockService : IStockService
         }
         catch (Exception ex)
         {
+            _logger?.LogError(ex, "Unexpected error adjusting stock for ItemId {ItemId}", itemId);
             await transaction.RollbackAsync(ct);
-            return JsonModel<bool>.Error($"Stock update failed: {ex.Message}");
+            return JsonModel<bool>.Error("Stock update failed due to an internal server error. Please try again.", 500);
         }
     }
 
@@ -116,6 +120,7 @@ public class StockService : IStockService
             l.NewQty,
             l.ChangedBy,
             l.Reason,
+            l.Note,
             l.CreatedAt
         )).ToList();
 
@@ -135,6 +140,7 @@ public class StockService : IStockService
 
         var logs = await query
             .OrderByDescending(l => l.CreatedAt)
+            .Take(1000)
             .ToListAsync(ct);
 
         var dtos = logs.Select(l => new StockLogDto(
@@ -145,6 +151,7 @@ public class StockService : IStockService
             l.NewQty,
             l.ChangedBy,
             l.Reason,
+            l.Note,
             l.CreatedAt
         )).ToList();
 
@@ -153,11 +160,19 @@ public class StockService : IStockService
 
     public async Task<JsonModel<List<ItemDto>>> GetLowStockItemsAsync(CancellationToken ct = default)
     {
+        int globalDefault = await _db.VendorSettings
+            .Select(vs => vs.DefaultLowStockThreshold)
+            .FirstOrDefaultAsync(ct);
+        if (globalDefault <= 0)
+        {
+            globalDefault = 10;
+        }
+
         var items = await _db.Items
             .Include(i => i.Category)
             .Include(i => i.ItemGrades)
                 .ThenInclude(ig => ig.Grade)
-            .Where(i => i.StockQty < LowStockThreshold && !i.IsDeleted && i.IsStockInitialized)
+            .Where(i => i.StockQty < (i.LowStockThreshold ?? globalDefault) && !i.IsDeleted && i.IsStockInitialized)
             .ToListAsync(ct);
 
         var dtos = items.Select(item => new ItemDto(
@@ -179,7 +194,9 @@ public class StockService : IStockService
             string.Join(", ", item.ItemGrades.Select(ig => ig.Grade?.Name).Where(n => !string.IsNullOrEmpty(n))),
             item.IsActive,
             item.CreatedAt,
-            item.CompletedAt
+            item.CompletedAt,
+            item.GstRateId,
+            item.LowStockThreshold
         )).ToList();
         
         return JsonModel<List<ItemDto>>.Success(dtos);
@@ -213,7 +230,9 @@ public class StockService : IStockService
             string.Join(", ", item.ItemGrades.Select(ig => ig.Grade?.Name).Where(n => !string.IsNullOrEmpty(n))),
             item.IsActive,
             item.CreatedAt,
-            item.CompletedAt
+            item.CompletedAt,
+            item.GstRateId,
+            item.LowStockThreshold
         )).ToList();
         
         return JsonModel<List<ItemDto>>.Success(dtos);
@@ -292,8 +311,9 @@ public class StockService : IStockService
         }
         catch (Exception ex)
         {
+            _logger?.LogError(ex, "Unexpected error during bulk stock update");
             await transaction.RollbackAsync(ct);
-            return JsonModel<bool>.Error($"Bulk inwarding failed: {ex.Message}");
+            return JsonModel<bool>.Error("Bulk stock update failed due to an internal server error. Please try again.", 500);
         }
     }
 

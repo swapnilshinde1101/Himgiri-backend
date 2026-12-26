@@ -229,6 +229,8 @@ public class CategoryService : ICategoryService
         var gstRate = await _gstRateRepo.GetByIdAsync(request.DefaultGstRateId.Value, ct);
         if (gstRate == null)
             return JsonModel<CategoryDto>.Error("GST Rate not found.", 404);
+        if (!gstRate.IsActive)
+            return JsonModel<CategoryDto>.Error("Selected Default GST Rate is currently inactive.", 400);
 
         var allCats = await _repo.GetAllAsync(ct);
         if (allCats.Any(c => c.Name.Equals(trimmedName, StringComparison.OrdinalIgnoreCase)))
@@ -285,6 +287,8 @@ public class CategoryService : ICategoryService
         var gstRate = await _gstRateRepo.GetByIdAsync(request.DefaultGstRateId.Value, ct);
         if (gstRate == null)
             return JsonModel<CategoryDto>.Error("GST Rate not found.", 404);
+        if (!gstRate.IsActive)
+            return JsonModel<CategoryDto>.Error("Selected Default GST Rate is currently inactive.", 400);
 
         var allCats = await _repo.GetAllAsync(ct);
         if (allCats.Any(c => c.Name.Equals(trimmedName, StringComparison.OrdinalIgnoreCase) && c.Id != id))
@@ -509,6 +513,41 @@ public class GstRateService : IGstRateService
             rate.EffectiveFrom,
             rate.EffectiveTo,
             rate.IsActive
+        );
+    }
+}
+
+public class StateService : IStateService
+{
+    private readonly IStateRepository _repo;
+    public StateService(IStateRepository repo) => _repo = repo;
+
+    public async Task<JsonModel<List<StateDto>>> GetAllActiveAsync(CancellationToken ct = default)
+    {
+        var states = await _repo.GetAllActiveAsync(ct);
+        return JsonModel<List<StateDto>>.Success(MapToDtos(states));
+    }
+
+    public async Task<JsonModel<List<StateDto>>> GetAllAsync(CancellationToken ct = default)
+    {
+        var states = await _repo.GetAllAsync(ct);
+        return JsonModel<List<StateDto>>.Success(MapToDtos(states));
+    }
+
+    private List<StateDto> MapToDtos(List<State> states)
+    {
+        return states.Select(MapToDto).ToList();
+    }
+
+    private StateDto MapToDto(State state)
+    {
+        return new StateDto(
+            state.Id,
+            state.StateCode,
+            state.StateName,
+            state.GstStateCode,
+            state.IsUnionTerritory,
+            state.IsActive
         );
     }
 }

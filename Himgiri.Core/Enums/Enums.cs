@@ -14,7 +14,8 @@ public enum OrderStatus
     Dispatched,
     Delivered,
     Refunded,
-    StockOut
+    StockOut,
+    Cancelled
 }
 
 public enum PaymentStatus
@@ -33,6 +34,6 @@ public enum AdminRole
 
 public enum SupplyType
 {
-    IntraState,  // Seller State == Customer State -> CGST + SGST
-    InterState   // Seller State != Customer State -> IGST
+    IntraState = 1,  // Seller State == Customer State -> CGST + SGST
+    InterState = 2   // Seller State != Customer State -> IGST
 }

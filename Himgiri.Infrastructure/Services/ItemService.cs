@@ -47,7 +47,8 @@ public class ItemService : IItemService
             item.IsActive,
             item.CreatedAt,
             item.CompletedAt,
-            item.GstRateId
+            item.GstRateId,
+            item.LowStockThreshold
         );
 
         return JsonModel<ItemDto>.Success(dto);
@@ -76,7 +77,8 @@ public class ItemService : IItemService
             item.IsActive,
             item.CreatedAt,
             item.CompletedAt,
-            item.GstRateId
+            item.GstRateId,
+            item.LowStockThreshold
         )).ToList();
         
         return new JsonModel<List<ItemDto>>(dtos, "Success", 200, "", new Meta(total, request.PageNumber, request.PageSize));
@@ -84,6 +86,15 @@ public class ItemService : IItemService
 
     public async Task<JsonModel<ItemDto>> CreateItemAsync(CreateItemRequest request, CancellationToken ct = default)
     {
+        if (request.Price <= 0)
+            return JsonModel<ItemDto>.Error("Selling Price must be greater than 0.", 400);
+
+        if (request.Mrp <= 0)
+            return JsonModel<ItemDto>.Error("MRP must be greater than 0.", 400);
+
+        if (request.PurchasePrice.HasValue && request.PurchasePrice.Value < 0)
+            return JsonModel<ItemDto>.Error("Purchase Price cannot be negative.", 400);
+
         if (await _itemRepo.ExistsByNameAsync(request.Name, null, ct))
             return JsonModel<ItemDto>.Error("An item with this name already exists.");
 
@@ -97,6 +108,8 @@ public class ItemService : IItemService
             var gstRate = await _gstRateRepo.GetByIdAsync(request.GstRateId.Value, ct);
             if (gstRate == null)
                 return JsonModel<ItemDto>.Error("GST Rate not found.");
+            if (!gstRate.IsActive)
+                return JsonModel<ItemDto>.Error("Selected GST Rate is currently inactive.");
             gstPercent = gstRate.Rate;
         }
         else
@@ -129,7 +142,8 @@ public class ItemService : IItemService
             CategoryId = request.CategoryId,
             GstRateId = request.GstRateId,
             IsActive = request.IsActive,
-            IsStockInitialized = request.IsStockInitialized || request.StockQty > 0
+            IsStockInitialized = request.IsStockInitialized || request.StockQty > 0,
+            LowStockThreshold = request.LowStockThreshold
         };
 
         if (request.GradeIds != null)
@@ -168,6 +182,15 @@ public class ItemService : IItemService
         var item = await _itemRepo.GetByIdAsync(id, ct);
         if (item == null) return JsonModel<ItemDto>.Error("Item not found", 404);
 
+        if (request.Price <= 0)
+            return JsonModel<ItemDto>.Error("Selling Price must be greater than 0.", 400);
+
+        if (request.Mrp <= 0)
+            return JsonModel<ItemDto>.Error("MRP must be greater than 0.", 400);
+
+        if (request.PurchasePrice.HasValue && request.PurchasePrice.Value < 0)
+            return JsonModel<ItemDto>.Error("Purchase Price cannot be negative.", 400);
+
         if (await _itemRepo.ExistsByNameAsync(request.Name, id, ct))
             return JsonModel<ItemDto>.Error("An item with this name already exists.");
 
@@ -181,6 +204,8 @@ public class ItemService : IItemService
             var gstRate = await _gstRateRepo.GetByIdAsync(request.GstRateId.Value, ct);
             if (gstRate == null)
                 return JsonModel<ItemDto>.Error("GST Rate not found.");
+            if (!gstRate.IsActive)
+                return JsonModel<ItemDto>.Error("Selected GST Rate is currently inactive.");
             gstPercent = gstRate.Rate;
         }
         else
@@ -199,9 +224,6 @@ public class ItemService : IItemService
         }
 
         var wasInitialized = item.IsStockInitialized;
-        
-        int oldQty = item.StockQty;
-        int newQty = request.StockQty;
 
         decimal oldPrice = item.Price;
         decimal newPrice = request.Price;
@@ -215,29 +237,19 @@ public class ItemService : IItemService
         item.PurchasePrice = request.PurchasePrice;
         item.Mrp = request.Mrp;
         item.StorageStatus = request.StorageStatus;
-        item.StockQty = request.StockQty;
+        // StockQty is deliberately NOT touched here. request.StockQty is often a stale snapshot
+        // from whenever the admin's item list was last fetched (the Edit Item form doesn't let
+        // stock be typed in directly) — blindly applying it would silently revert real stock
+        // changes (sales, inward, adjustments) made since. The dedicated StockService endpoints
+        // are the only safe path for stock changes: they require a LastSeenStockQty match against
+        // the current DB value before applying an adjustment.
         item.TargetQty = request.TargetQty;
         item.Unit = request.Unit ?? "Pieces (Pcs)";
         item.CategoryId = request.CategoryId;
         item.GstRateId = request.GstRateId;
         item.IsActive = request.IsActive;
-        item.IsStockInitialized = request.IsStockInitialized || request.StockQty > 0;
-
-        // Log manual stock update if changed on Edit form
-        if (oldQty != newQty)
-        {
-            var log = new StockLog
-            {
-                Id = Guid.NewGuid(),
-                ItemId = item.Id,
-                OldQty = oldQty,
-                NewQty = newQty,
-                ChangedBy = "System / Item Edit Form",
-                Reason = newQty > oldQty ? "Manual Inward" : "Manual Correction",
-                CreatedAt = DateTime.UtcNow
-            };
-            _itemRepo.AddStockLog(log);
-        }
+        item.IsStockInitialized = request.IsStockInitialized || item.StockQty > 0;
+        item.LowStockThreshold = request.LowStockThreshold;
 
         // Log manual price update if changed
         if (oldPrice != newPrice || oldMrp != newMrp)
@@ -371,7 +383,8 @@ public class ItemService : IItemService
             string.Join(", ", item.ItemGrades.Select(ig => ig.Grade?.Name).Where(n => !string.IsNullOrEmpty(n))),
             item.IsActive,
             item.CreatedAt,
-            item.CompletedAt
+            item.CompletedAt,
+            item.LowStockThreshold
         )).ToList();
 
         return new JsonModel<List<CatalogItemDto>>(dtos, "Success", 200, "", new Meta(total, request.PageNumber, request.PageSize));

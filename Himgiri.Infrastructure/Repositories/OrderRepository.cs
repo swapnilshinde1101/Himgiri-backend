@@ -23,6 +23,7 @@ public class OrderRepository : IOrderRepository
             .Include(o => o.Items)
                 .ThenInclude(oi => oi.Item)
             .Include(o => o.Grade)
+            .Include(o => o.StatusHistories)
             .FirstOrDefaultAsync(o => o.Id == id && !o.IsDeleted, ct);
     }
 
@@ -117,6 +118,7 @@ public class OrderRepository : IOrderRepository
     {
         return await _db.Orders
             .Include(o => o.Items)
+            .Include(o => o.Grade)
             .Where(o => o.Mobile == mobile && o.PaymentStatus == PaymentStatus.Success && !o.IsDeleted)
             .OrderByDescending(o => o.CreatedAt)
             .ToListAsync(ct);
@@ -137,6 +139,7 @@ public class OrderRepository : IOrderRepository
                 g.Max(o => o.CreatedAt)
             ))
             .OrderByDescending(c => c.LastOrderDate)
+            .Take(1000)
             .ToListAsync(ct);
 
         return customers;

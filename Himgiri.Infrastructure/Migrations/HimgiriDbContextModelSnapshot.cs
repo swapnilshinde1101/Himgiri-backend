@@ -37,6 +37,9 @@ namespace Himgiri.Infrastructure.Migrations
                     b.Property<Guid?>("CreatedBy")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("CustomPermissions")
+                        .HasColumnType("text");
+
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -89,60 +92,60 @@ namespace Himgiri.Infrastructure.Migrations
                         {
                             Id = new Guid("00000000-0000-0000-0001-000000000001"),
                             AccessFailedCount = 0,
-                            CreatedAt = new DateTime(2026, 7, 2, 2, 2, 4, 758, DateTimeKind.Utc).AddTicks(695),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 311, DateTimeKind.Utc).AddTicks(9769),
                             Email = "superadmin@himgirigoods.com",
                             IsActive = true,
                             IsDeleted = false,
                             Name = "Super Admin",
-                            PasswordHash = "$2a$11$rBV2JDeWW3.vKyeCtBiWMurq3vm5JJ1PsHpFN0nHT5hGDYSc3wGWe",
+                            PasswordHash = "$2a$11$j09n7x7i8xRS6NBjXvKVyu//iG1fL.tUuWH9WGZ4mX6RIBnw.ziqa",
                             Role = 0
                         },
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0001-000000000002"),
                             AccessFailedCount = 0,
-                            CreatedAt = new DateTime(2026, 7, 2, 2, 2, 4, 758, DateTimeKind.Utc).AddTicks(706),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 311, DateTimeKind.Utc).AddTicks(9776),
                             Email = "pradeep@himgirigoods.com",
                             IsActive = true,
                             IsDeleted = false,
                             Name = "Pradeep Jagadale",
-                            PasswordHash = "$2a$11$rBV2JDeWW3.vKyeCtBiWMurq3vm5JJ1PsHpFN0nHT5hGDYSc3wGWe",
+                            PasswordHash = "$2a$11$j09n7x7i8xRS6NBjXvKVyu//iG1fL.tUuWH9WGZ4mX6RIBnw.ziqa",
                             Role = 0
                         },
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0001-000000000003"),
                             AccessFailedCount = 0,
-                            CreatedAt = new DateTime(2026, 7, 2, 2, 2, 4, 758, DateTimeKind.Utc).AddTicks(712),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 311, DateTimeKind.Utc).AddTicks(9780),
                             Email = "inventory@himgirigoods.com",
                             IsActive = true,
                             IsDeleted = false,
                             Name = "Inventory Manager",
-                            PasswordHash = "$2a$11$rBV2JDeWW3.vKyeCtBiWMurq3vm5JJ1PsHpFN0nHT5hGDYSc3wGWe",
+                            PasswordHash = "$2a$11$j09n7x7i8xRS6NBjXvKVyu//iG1fL.tUuWH9WGZ4mX6RIBnw.ziqa",
                             Role = 1
                         },
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0001-000000000004"),
                             AccessFailedCount = 0,
-                            CreatedAt = new DateTime(2026, 7, 2, 2, 2, 4, 758, DateTimeKind.Utc).AddTicks(718),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 311, DateTimeKind.Utc).AddTicks(9784),
                             Email = "orders1@himgirigoods.com",
                             IsActive = true,
                             IsDeleted = false,
                             Name = "Order Manager 1",
-                            PasswordHash = "$2a$11$rBV2JDeWW3.vKyeCtBiWMurq3vm5JJ1PsHpFN0nHT5hGDYSc3wGWe",
+                            PasswordHash = "$2a$11$j09n7x7i8xRS6NBjXvKVyu//iG1fL.tUuWH9WGZ4mX6RIBnw.ziqa",
                             Role = 2
                         },
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0001-000000000005"),
                             AccessFailedCount = 0,
-                            CreatedAt = new DateTime(2026, 7, 2, 2, 2, 4, 758, DateTimeKind.Utc).AddTicks(723),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 311, DateTimeKind.Utc).AddTicks(9787),
                             Email = "orders2@himgirigoods.com",
                             IsActive = true,
                             IsDeleted = false,
                             Name = "Order Manager 2",
-                            PasswordHash = "$2a$11$rBV2JDeWW3.vKyeCtBiWMurq3vm5JJ1PsHpFN0nHT5hGDYSc3wGWe",
+                            PasswordHash = "$2a$11$j09n7x7i8xRS6NBjXvKVyu//iG1fL.tUuWH9WGZ4mX6RIBnw.ziqa",
                             Role = 2
                         });
                 });
@@ -221,6 +224,90 @@ namespace Himgiri.Infrastructure.Migrations
                     b.ToTable("ApiErrorLogs");
                 });
 
+            modelBuilder.Entity("Himgiri.Core.Entities.EmailConfiguration", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DeletedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("EnableSsl")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsConfigured")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid?>("ModifiedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SenderEmail")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("SenderName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("SmtpHost")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("SmtpPassword")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int>("SmtpPort")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("SmtpUsername")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("EmailConfigurations");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0003-000000000002"),
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            EnableSsl = true,
+                            IsActive = true,
+                            IsConfigured = false,
+                            IsDeleted = false,
+                            SenderEmail = "noreply@himgirigoods.com",
+                            SenderName = "Himgiri Goods & Uniforms",
+                            SmtpHost = "smtp.gmail.com",
+                            SmtpPassword = "",
+                            SmtpPort = 587
+                        });
+                });
+
             modelBuilder.Entity("Himgiri.Core.Entities.Grade", b =>
                 {
                     b.Property<Guid>("Id")
@@ -276,7 +363,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0005-000000000001"),
-                            CreatedAt = new DateTime(2026, 7, 2, 2, 2, 4, 758, DateTimeKind.Utc).AddTicks(1361),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 311, DateTimeKind.Utc).AddTicks(9990),
                             Description = "Primary Grade 1",
                             DisplayOrder = 1,
                             IsActive = true,
@@ -287,7 +374,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0005-000000000002"),
-                            CreatedAt = new DateTime(2026, 7, 2, 2, 2, 4, 758, DateTimeKind.Utc).AddTicks(1366),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 311, DateTimeKind.Utc).AddTicks(9993),
                             Description = "Primary Grade 2",
                             DisplayOrder = 2,
                             IsActive = true,
@@ -298,7 +385,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0005-000000000003"),
-                            CreatedAt = new DateTime(2026, 7, 2, 2, 2, 4, 758, DateTimeKind.Utc).AddTicks(1372),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 311, DateTimeKind.Utc).AddTicks(9998),
                             Description = "Primary Grade 3",
                             DisplayOrder = 3,
                             IsActive = true,
@@ -387,7 +474,7 @@ namespace Himgiri.Infrastructure.Migrations
                             Id = new Guid("00000000-0000-0000-0009-000000000001"),
                             Cess = 0m,
                             Cgst = 0m,
-                            CreatedAt = new DateTime(2026, 7, 2, 2, 2, 4, 758, DateTimeKind.Utc).AddTicks(1479),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(55),
                             Description = "School Textbooks Exempt from GST",
                             EffectiveFrom = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             HsnCode = "4901",
@@ -403,7 +490,7 @@ namespace Himgiri.Infrastructure.Migrations
                             Id = new Guid("00000000-0000-0000-0009-000000000005"),
                             Cess = 0m,
                             Cgst = 2.5m,
-                            CreatedAt = new DateTime(2026, 7, 2, 2, 2, 4, 758, DateTimeKind.Utc).AddTicks(1490),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(62),
                             Description = "Essential items under 5% GST",
                             EffectiveFrom = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             HsnCode = "3004",
@@ -419,7 +506,7 @@ namespace Himgiri.Infrastructure.Migrations
                             Id = new Guid("00000000-0000-0000-0009-000000000002"),
                             Cess = 0m,
                             Cgst = 6m,
-                            CreatedAt = new DateTime(2026, 7, 2, 2, 2, 4, 758, DateTimeKind.Utc).AddTicks(1496),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(66),
                             Description = "Notebooks and Stationery items under 12% GST",
                             EffectiveFrom = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             HsnCode = "4820",
@@ -435,7 +522,7 @@ namespace Himgiri.Infrastructure.Migrations
                             Id = new Guid("00000000-0000-0000-0009-000000000003"),
                             Cess = 0m,
                             Cgst = 9m,
-                            CreatedAt = new DateTime(2026, 7, 2, 2, 2, 4, 758, DateTimeKind.Utc).AddTicks(1502),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(70),
                             Description = "School Bags and Backpacks under 18% GST",
                             EffectiveFrom = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             HsnCode = "4202",
@@ -451,7 +538,7 @@ namespace Himgiri.Infrastructure.Migrations
                             Id = new Guid("00000000-0000-0000-0009-000000000004"),
                             Cess = 0m,
                             Cgst = 9m,
-                            CreatedAt = new DateTime(2026, 7, 2, 2, 2, 4, 758, DateTimeKind.Utc).AddTicks(1509),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(73),
                             Description = "Logistics and Shipping charges under 18% GST",
                             EffectiveFrom = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             HsnCode = "9965",
@@ -467,7 +554,7 @@ namespace Himgiri.Infrastructure.Migrations
                             Id = new Guid("00000000-0000-0000-0009-000000000006"),
                             Cess = 0m,
                             Cgst = 14m,
-                            CreatedAt = new DateTime(2026, 7, 2, 2, 2, 4, 758, DateTimeKind.Utc).AddTicks(1594),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(81),
                             Description = "Luxury goods and services under 28% GST",
                             EffectiveFrom = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             HsnCode = "8708",
@@ -521,6 +608,9 @@ namespace Himgiri.Infrastructure.Migrations
 
                     b.Property<bool>("IsStockInitialized")
                         .HasColumnType("boolean");
+
+                    b.Property<int?>("LowStockThreshold")
+                        .HasColumnType("integer");
 
                     b.Property<Guid?>("ModifiedBy")
                         .HasColumnType("uuid");
@@ -577,7 +667,7 @@ namespace Himgiri.Infrastructure.Migrations
                         {
                             Id = new Guid("00000000-0000-0000-0004-000000000011"),
                             CategoryId = new Guid("00000000-0000-0000-0006-000000000001"),
-                            CreatedAt = new DateTime(2026, 7, 2, 2, 2, 4, 758, DateTimeKind.Utc).AddTicks(2000),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(503),
                             Description = "Interactive English Reader for Grade 1",
                             GstRateId = new Guid("00000000-0000-0000-0009-000000000001"),
                             ImageUrl = "https://picsum.photos/200/300?random=11",
@@ -597,7 +687,7 @@ namespace Himgiri.Infrastructure.Migrations
                         {
                             Id = new Guid("00000000-0000-0000-0004-000000000012"),
                             CategoryId = new Guid("00000000-0000-0000-0006-000000000003"),
-                            CreatedAt = new DateTime(2026, 7, 2, 2, 2, 4, 758, DateTimeKind.Utc).AddTicks(2021),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(513),
                             Description = "Ruled Journal for Grade 1 practice",
                             GstRateId = new Guid("00000000-0000-0000-0009-000000000002"),
                             ImageUrl = "https://picsum.photos/200/300?random=12",
@@ -617,7 +707,7 @@ namespace Himgiri.Infrastructure.Migrations
                         {
                             Id = new Guid("00000000-0000-0000-0004-000000000013"),
                             CategoryId = new Guid("00000000-0000-0000-0006-000000000002"),
-                            CreatedAt = new DateTime(2026, 7, 2, 2, 2, 4, 758, DateTimeKind.Utc).AddTicks(2031),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(549),
                             Description = "Stationery box containing pencils, eraser, and ruler",
                             GstRateId = new Guid("00000000-0000-0000-0009-000000000002"),
                             ImageUrl = "https://picsum.photos/200/300?random=13",
@@ -637,7 +727,7 @@ namespace Himgiri.Infrastructure.Migrations
                         {
                             Id = new Guid("00000000-0000-0000-0004-000000000001"),
                             CategoryId = new Guid("00000000-0000-0000-0006-000000000003"),
-                            CreatedAt = new DateTime(2026, 7, 2, 2, 2, 4, 758, DateTimeKind.Utc).AddTicks(2043),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(557),
                             Description = "DPS Hinjawadi School Almanac",
                             GstRateId = new Guid("00000000-0000-0000-0009-000000000002"),
                             ImageUrl = "https://picsum.photos/200/300?random=1",
@@ -657,7 +747,7 @@ namespace Himgiri.Infrastructure.Migrations
                         {
                             Id = new Guid("00000000-0000-0000-0004-000000000002"),
                             CategoryId = new Guid("00000000-0000-0000-0006-000000000002"),
-                            CreatedAt = new DateTime(2026, 7, 2, 2, 2, 4, 758, DateTimeKind.Utc).AddTicks(2053),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(564),
                             Description = "DPS Hinjawadi Portfolio File",
                             GstRateId = new Guid("00000000-0000-0000-0009-000000000002"),
                             ImageUrl = "https://picsum.photos/200/300?random=2",
@@ -677,7 +767,7 @@ namespace Himgiri.Infrastructure.Migrations
                         {
                             Id = new Guid("00000000-0000-0000-0004-000000000003"),
                             CategoryId = new Guid("00000000-0000-0000-0006-000000000003"),
-                            CreatedAt = new DateTime(2026, 7, 2, 2, 2, 4, 758, DateTimeKind.Utc).AddTicks(2080),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(569),
                             Description = "DPS Public Speaking Journal",
                             GstRateId = new Guid("00000000-0000-0000-0009-000000000002"),
                             ImageUrl = "https://picsum.photos/200/300?random=3",
@@ -697,7 +787,7 @@ namespace Himgiri.Infrastructure.Migrations
                         {
                             Id = new Guid("00000000-0000-0000-0004-000000000004"),
                             CategoryId = new Guid("00000000-0000-0000-0006-000000000001"),
-                            CreatedAt = new DateTime(2026, 7, 2, 2, 2, 4, 758, DateTimeKind.Utc).AddTicks(2091),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(576),
                             Description = "Marathi Theme Book",
                             GstRateId = new Guid("00000000-0000-0000-0009-000000000001"),
                             ImageUrl = "https://picsum.photos/200/300?random=4",
@@ -717,7 +807,7 @@ namespace Himgiri.Infrastructure.Migrations
                         {
                             Id = new Guid("00000000-0000-0000-0004-000000000005"),
                             CategoryId = new Guid("00000000-0000-0000-0006-000000000001"),
-                            CreatedAt = new DateTime(2026, 7, 2, 2, 2, 4, 758, DateTimeKind.Utc).AddTicks(2100),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(581),
                             Description = "Grade 2 Theme Book",
                             GstRateId = new Guid("00000000-0000-0000-0009-000000000001"),
                             ImageUrl = "https://picsum.photos/200/300?random=5",
@@ -737,7 +827,7 @@ namespace Himgiri.Infrastructure.Migrations
                         {
                             Id = new Guid("00000000-0000-0000-0004-000000000031"),
                             CategoryId = new Guid("00000000-0000-0000-0006-000000000001"),
-                            CreatedAt = new DateTime(2026, 7, 2, 2, 2, 4, 758, DateTimeKind.Utc).AddTicks(2111),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(586),
                             Description = "Mathematics textbook for Grade 3",
                             GstRateId = new Guid("00000000-0000-0000-0009-000000000001"),
                             ImageUrl = "https://picsum.photos/200/300?random=31",
@@ -757,7 +847,7 @@ namespace Himgiri.Infrastructure.Migrations
                         {
                             Id = new Guid("00000000-0000-0000-0004-000000000032"),
                             CategoryId = new Guid("00000000-0000-0000-0006-000000000001"),
-                            CreatedAt = new DateTime(2026, 7, 2, 2, 2, 4, 758, DateTimeKind.Utc).AddTicks(2142),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(594),
                             Description = "Science and environment textbook for Grade 3",
                             GstRateId = new Guid("00000000-0000-0000-0009-000000000001"),
                             ImageUrl = "https://picsum.photos/200/300?random=32",
@@ -777,7 +867,7 @@ namespace Himgiri.Infrastructure.Migrations
                         {
                             Id = new Guid("00000000-0000-0000-0004-000000000033"),
                             CategoryId = new Guid("00000000-0000-0000-0006-000000000004"),
-                            CreatedAt = new DateTime(2026, 7, 2, 2, 2, 4, 758, DateTimeKind.Utc).AddTicks(2153),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(599),
                             Description = "Heavy duty school backpack for Grade 3",
                             GstRateId = new Guid("00000000-0000-0000-0009-000000000003"),
                             ImageUrl = "https://picsum.photos/200/300?random=33",
@@ -850,7 +940,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0006-000000000001"),
-                            CreatedAt = new DateTime(2026, 7, 2, 2, 2, 4, 758, DateTimeKind.Utc).AddTicks(1676),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(116),
                             DefaultGstRateId = new Guid("00000000-0000-0000-0009-000000000001"),
                             Description = "School Textbooks",
                             DisplayOrder = 1,
@@ -861,7 +951,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0006-000000000002"),
-                            CreatedAt = new DateTime(2026, 7, 2, 2, 2, 4, 758, DateTimeKind.Utc).AddTicks(1690),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(120),
                             DefaultGstRateId = new Guid("00000000-0000-0000-0009-000000000002"),
                             Description = "School Stationery",
                             DisplayOrder = 2,
@@ -872,7 +962,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0006-000000000003"),
-                            CreatedAt = new DateTime(2026, 7, 2, 2, 2, 4, 758, DateTimeKind.Utc).AddTicks(1693),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(121),
                             DefaultGstRateId = new Guid("00000000-0000-0000-0009-000000000002"),
                             Description = "School Journals",
                             DisplayOrder = 3,
@@ -883,7 +973,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0006-000000000004"),
-                            CreatedAt = new DateTime(2026, 7, 2, 2, 2, 4, 758, DateTimeKind.Utc).AddTicks(1694),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(122),
                             DefaultGstRateId = new Guid("00000000-0000-0000-0009-000000000003"),
                             Description = "School Bags",
                             DisplayOrder = 4,
@@ -894,7 +984,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0006-000000000005"),
-                            CreatedAt = new DateTime(2026, 7, 2, 2, 2, 4, 758, DateTimeKind.Utc).AddTicks(1696),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(123),
                             DefaultGstRateId = new Guid("00000000-0000-0000-0009-000000000004"),
                             Description = "Delivery Charges",
                             DisplayOrder = 5,
@@ -1003,10 +1093,27 @@ namespace Himgiri.Infrastructure.Migrations
                     b.Property<Guid?>("CreatedBy")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("CustomerGstStateCode")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("CustomerGstin")
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)");
+
                     b.Property<string>("CustomerName")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("CustomerStateId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CustomerStateName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
@@ -1014,13 +1121,25 @@ namespace Himgiri.Infrastructure.Migrations
                     b.Property<Guid?>("DeletedBy")
                         .HasColumnType("uuid");
 
+                    b.Property<decimal>("DeliveryCgstAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
                     b.Property<decimal>("DeliveryFee")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("numeric(10,2)");
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
 
                     b.Property<decimal>("DeliveryGst")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("numeric(10,2)");
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("DeliveryIgstAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("DeliverySgstAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
 
                     b.Property<string>("Email")
                         .IsRequired()
@@ -1035,8 +1154,8 @@ namespace Himgiri.Infrastructure.Migrations
                         .HasColumnType("text");
 
                     b.Property<decimal>("GrandTotal")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("numeric(10,2)");
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
 
                     b.Property<string>("InvoiceNumber")
                         .IsRequired()
@@ -1047,6 +1166,9 @@ namespace Himgiri.Infrastructure.Migrations
                         .HasColumnType("boolean");
 
                     b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsHomeDelivery")
                         .HasColumnType("boolean");
 
                     b.Property<bool>("IsRefunded")
@@ -1071,19 +1193,59 @@ namespace Himgiri.Infrastructure.Migrations
                         .HasMaxLength(6)
                         .HasColumnType("character varying(6)");
 
+                    b.Property<string>("PlaceOfSupply")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("PlaceOfSupplyCode")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
                     b.Property<string>("RefundReason")
                         .HasColumnType("text");
+
+                    b.Property<string>("SellerAddress")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("SellerCompanyName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("SellerGstStateCode")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("SellerGstin")
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)");
+
+                    b.Property<Guid>("SellerStateId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SellerStateName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
                     b.Property<decimal>("SubTotal")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("numeric(10,2)");
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<int>("SupplyType")
+                        .HasColumnType("integer");
 
                     b.Property<decimal>("TotalGst")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("numeric(10,2)");
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -1092,14 +1254,22 @@ namespace Himgiri.Infrastructure.Migrations
 
                     b.HasIndex("CreatedAt");
 
+                    b.HasIndex("CustomerStateId");
+
                     b.HasIndex("GradeId");
 
                     b.HasIndex("InvoiceNumber")
                         .IsUnique();
 
+                    b.HasIndex("Mobile");
+
                     b.HasIndex("PaymentStatus");
 
+                    b.HasIndex("SellerStateId");
+
                     b.HasIndex("Status");
+
+                    b.HasIndex("Mobile", "Pincode");
 
                     b.ToTable("Orders");
                 });
@@ -1110,9 +1280,25 @@ namespace Himgiri.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<decimal>("Cgst")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("numeric(10,2)");
+                    b.Property<decimal>("BaseAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("CessAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("CessPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<decimal>("CgstAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("CgstPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -1127,15 +1313,25 @@ namespace Himgiri.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<decimal>("GstAmount")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("numeric(10,2)");
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
 
                     b.Property<decimal>("GstPercent")
-                        .HasColumnType("numeric");
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
 
                     b.Property<string>("HsnCode")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<decimal>("IgstAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("IgstPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
@@ -1143,16 +1339,20 @@ namespace Himgiri.Infrastructure.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsKitItem")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid>("ItemId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("ItemName")
                         .IsRequired()
-                        .HasColumnType("text");
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<decimal>("LineTotal")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("numeric(10,2)");
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
 
                     b.Property<Guid?>("ModifiedBy")
                         .HasColumnType("uuid");
@@ -1163,13 +1363,20 @@ namespace Himgiri.Infrastructure.Migrations
                     b.Property<int>("Quantity")
                         .HasColumnType("integer");
 
-                    b.Property<decimal>("Sgst")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("numeric(10,2)");
+                    b.Property<decimal>("SgstAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("SgstPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<int>("SupplyType")
+                        .HasColumnType("integer");
 
                     b.Property<decimal>("UnitPrice")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("numeric(10,2)");
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -1414,6 +1621,63 @@ namespace Himgiri.Infrastructure.Migrations
                     b.ToTable("PurchaseOrderItems");
                 });
 
+            modelBuilder.Entity("Himgiri.Core.Entities.RefreshToken", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DeletedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid?>("ModifiedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ReplacedByTokenId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("RefreshTokens");
+                });
+
             modelBuilder.Entity("Himgiri.Core.Entities.SchoolKit", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1467,7 +1731,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0007-000000000001"),
-                            CreatedAt = new DateTime(2026, 7, 2, 2, 2, 4, 758, DateTimeKind.Utc).AddTicks(2559),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(698),
                             Description = "Essential textbooks and stationery bundle for Grade 1",
                             GradeId = new Guid("00000000-0000-0000-0005-000000000001"),
                             IsActive = true,
@@ -1477,7 +1741,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0007-000000000002"),
-                            CreatedAt = new DateTime(2026, 7, 2, 2, 2, 4, 758, DateTimeKind.Utc).AddTicks(2564),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(701),
                             Description = "Complete academic package including textbooks and journals for Grade 2",
                             GradeId = new Guid("00000000-0000-0000-0005-000000000002"),
                             IsActive = true,
@@ -1487,7 +1751,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0007-000000000003"),
-                            CreatedAt = new DateTime(2026, 7, 2, 2, 2, 4, 758, DateTimeKind.Utc).AddTicks(2567),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(703),
                             Description = "All required textbooks and school bag for Grade 3",
                             GradeId = new Guid("00000000-0000-0000-0005-000000000003"),
                             IsActive = true,
@@ -1582,6 +1846,457 @@ namespace Himgiri.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Himgiri.Core.Entities.State", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DeletedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("GstStateCode")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsUnionTerritory")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid?>("ModifiedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("StateCode")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("StateName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("States");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000001"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(173),
+                            GstStateCode = "01",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = true,
+                            StateCode = "JK",
+                            StateName = "Jammu & Kashmir"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000002"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(178),
+                            GstStateCode = "02",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = false,
+                            StateCode = "HP",
+                            StateName = "Himachal Pradesh"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000003"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(181),
+                            GstStateCode = "03",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = false,
+                            StateCode = "PB",
+                            StateName = "Punjab"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000004"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(185),
+                            GstStateCode = "04",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = true,
+                            StateCode = "CH",
+                            StateName = "Chandigarh"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000005"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(188),
+                            GstStateCode = "05",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = false,
+                            StateCode = "UT",
+                            StateName = "Uttarakhand"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000006"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(192),
+                            GstStateCode = "06",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = false,
+                            StateCode = "HR",
+                            StateName = "Haryana"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000007"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(195),
+                            GstStateCode = "07",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = true,
+                            StateCode = "DL",
+                            StateName = "Delhi"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000008"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(202),
+                            GstStateCode = "08",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = false,
+                            StateCode = "RJ",
+                            StateName = "Rajasthan"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000009"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(205),
+                            GstStateCode = "09",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = false,
+                            StateCode = "UP",
+                            StateName = "Uttar Pradesh"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000010"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(209),
+                            GstStateCode = "10",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = false,
+                            StateCode = "BR",
+                            StateName = "Bihar"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000011"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(262),
+                            GstStateCode = "11",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = false,
+                            StateCode = "SK",
+                            StateName = "Sikkim"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000012"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(265),
+                            GstStateCode = "12",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = false,
+                            StateCode = "AR",
+                            StateName = "Arunachal Pradesh"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000013"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(269),
+                            GstStateCode = "13",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = false,
+                            StateCode = "NL",
+                            StateName = "Nagaland"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000014"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(272),
+                            GstStateCode = "14",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = false,
+                            StateCode = "MN",
+                            StateName = "Manipur"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000015"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(275),
+                            GstStateCode = "15",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = false,
+                            StateCode = "MZ",
+                            StateName = "Mizoram"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000016"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(281),
+                            GstStateCode = "16",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = false,
+                            StateCode = "TR",
+                            StateName = "Tripura"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000017"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(285),
+                            GstStateCode = "17",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = false,
+                            StateCode = "ML",
+                            StateName = "Meghalaya"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000018"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(288),
+                            GstStateCode = "18",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = false,
+                            StateCode = "AS",
+                            StateName = "Assam"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000019"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(291),
+                            GstStateCode = "19",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = false,
+                            StateCode = "WB",
+                            StateName = "West Bengal"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000020"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(295),
+                            GstStateCode = "20",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = false,
+                            StateCode = "JH",
+                            StateName = "Jharkhand"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000021"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(298),
+                            GstStateCode = "21",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = false,
+                            StateCode = "OR",
+                            StateName = "Odisha"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000022"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(302),
+                            GstStateCode = "22",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = false,
+                            StateCode = "CG",
+                            StateName = "Chhattisgarh"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000023"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(305),
+                            GstStateCode = "23",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = false,
+                            StateCode = "MP",
+                            StateName = "Madhya Pradesh"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000024"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(311),
+                            GstStateCode = "24",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = false,
+                            StateCode = "GJ",
+                            StateName = "Gujarat"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000026"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(314),
+                            GstStateCode = "26",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = true,
+                            StateCode = "DN",
+                            StateName = "Dadra & Nagar Haveli and Daman & Diu"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000027"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(317),
+                            GstStateCode = "27",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = false,
+                            StateCode = "MH",
+                            StateName = "Maharashtra"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000029"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(321),
+                            GstStateCode = "29",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = false,
+                            StateCode = "KA",
+                            StateName = "Karnataka"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000030"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(328),
+                            GstStateCode = "30",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = false,
+                            StateCode = "GA",
+                            StateName = "Goa"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000031"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(331),
+                            GstStateCode = "31",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = true,
+                            StateCode = "LD",
+                            StateName = "Lakshadweep"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000032"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(334),
+                            GstStateCode = "32",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = false,
+                            StateCode = "KL",
+                            StateName = "Kerala"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000033"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(337),
+                            GstStateCode = "33",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = false,
+                            StateCode = "TN",
+                            StateName = "Tamil Nadu"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000034"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(343),
+                            GstStateCode = "34",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = true,
+                            StateCode = "PY",
+                            StateName = "Puducherry"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000035"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(346),
+                            GstStateCode = "35",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = true,
+                            StateCode = "AN",
+                            StateName = "Andaman & Nicobar Islands"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000036"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(349),
+                            GstStateCode = "36",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = false,
+                            StateCode = "TG",
+                            StateName = "Telangana"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000037"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(353),
+                            GstStateCode = "37",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = false,
+                            StateCode = "AP",
+                            StateName = "Andhra Pradesh"
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0008-000000000038"),
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(356),
+                            GstStateCode = "38",
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsUnionTerritory = true,
+                            StateCode = "LA",
+                            StateName = "Ladakh"
+                        });
+                });
+
             modelBuilder.Entity("Himgiri.Core.Entities.StockLog", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1619,6 +2334,10 @@ namespace Himgiri.Infrastructure.Migrations
                     b.Property<int>("NewQty")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<int>("OldQty")
                         .HasColumnType("integer");
 
@@ -1630,6 +2349,8 @@ namespace Himgiri.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
 
                     b.HasIndex("ItemId");
 
@@ -1715,6 +2436,9 @@ namespace Himgiri.Infrastructure.Migrations
                     b.Property<Guid?>("CreatedBy")
                         .HasColumnType("uuid");
 
+                    b.Property<int>("DefaultLowStockThreshold")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1741,10 +2465,15 @@ namespace Himgiri.Infrastructure.Migrations
                     b.Property<Guid?>("ModifiedBy")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("StateId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("StateId");
 
                     b.ToTable("VendorSettings");
 
@@ -1756,12 +2485,14 @@ namespace Himgiri.Infrastructure.Migrations
                             CompanyName = "Himgiri Goods Pvt. Ltd",
                             ContactEmail = "support@himgirigoods.com",
                             ContactPhone = "PENDING_FROM_CLIENT",
-                            CreatedAt = new DateTime(2026, 7, 2, 2, 2, 4, 758, DateTimeKind.Utc).AddTicks(1866),
-                            Gstin = "PENDING_FROM_CLIENT",
+                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(421),
+                            DefaultLowStockThreshold = 10,
+                            Gstin = "27GSTIN_PENDING",
                             InvoicePrefix = "HG",
                             IsActive = true,
                             IsDeleted = false,
-                            LastInvoiceNumber = 0
+                            LastInvoiceNumber = 0,
+                            StateId = new Guid("00000000-0000-0000-0008-000000000027")
                         });
                 });
 
@@ -1962,12 +2693,28 @@ namespace Himgiri.Infrastructure.Migrations
 
             modelBuilder.Entity("Himgiri.Core.Entities.Order", b =>
                 {
+                    b.HasOne("Himgiri.Core.Entities.State", "CustomerState")
+                        .WithMany()
+                        .HasForeignKey("CustomerStateId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("Himgiri.Core.Entities.Grade", "Grade")
                         .WithMany()
                         .HasForeignKey("GradeId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("Himgiri.Core.Entities.State", "SellerState")
+                        .WithMany()
+                        .HasForeignKey("SellerStateId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("CustomerState");
+
                     b.Navigation("Grade");
+
+                    b.Navigation("SellerState");
                 });
 
             modelBuilder.Entity("Himgiri.Core.Entities.OrderItem", b =>
@@ -1992,7 +2739,7 @@ namespace Himgiri.Infrastructure.Migrations
             modelBuilder.Entity("Himgiri.Core.Entities.OrderStatusHistory", b =>
                 {
                     b.HasOne("Himgiri.Core.Entities.Order", "Order")
-                        .WithMany()
+                        .WithMany("StatusHistories")
                         .HasForeignKey("OrderId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -2041,6 +2788,17 @@ namespace Himgiri.Infrastructure.Migrations
                     b.Navigation("PurchaseOrder");
                 });
 
+            modelBuilder.Entity("Himgiri.Core.Entities.RefreshToken", b =>
+                {
+                    b.HasOne("Himgiri.Core.Entities.AdminUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Himgiri.Core.Entities.SchoolKit", b =>
                 {
                     b.HasOne("Himgiri.Core.Entities.Grade", "Grade")
@@ -2082,6 +2840,16 @@ namespace Himgiri.Infrastructure.Migrations
                     b.Navigation("Item");
                 });
 
+            modelBuilder.Entity("Himgiri.Core.Entities.VendorSettings", b =>
+                {
+                    b.HasOne("Himgiri.Core.Entities.State", "State")
+                        .WithMany()
+                        .HasForeignKey("StateId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("State");
+                });
+
             modelBuilder.Entity("Himgiri.Core.Entities.Grade", b =>
                 {
                     b.Navigation("ItemGrades");
@@ -2106,6 +2874,8 @@ namespace Himgiri.Infrastructure.Migrations
             modelBuilder.Entity("Himgiri.Core.Entities.Order", b =>
                 {
                     b.Navigation("Items");
+
+                    b.Navigation("StatusHistories");
                 });
 
             modelBuilder.Entity("Himgiri.Core.Entities.PurchaseOrder", b =>

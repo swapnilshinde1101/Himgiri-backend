@@ -1,8 +1,11 @@
+using Himgiri.API.Attributes;
 using Himgiri.Core.DTOs;
 using Himgiri.Core.Interfaces.Services;
 using Himgiri.Core.Models;
+using Himgiri.Core.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
 
 namespace Himgiri.API.Controllers;
@@ -21,6 +24,7 @@ public class OrdersController : BaseController
 
     [HttpPost]
     [AllowAnonymous]
+    [EnableRateLimiting("OrderCreationPolicy")]
     public async Task<IActionResult> CreateOrder([FromBody] CreateOrderRequest request, CancellationToken ct)
     {
         var result = await _orderService.CreateOrderAsync(request, ct);
@@ -28,7 +32,8 @@ public class OrdersController : BaseController
     }
 
     [HttpGet("{id:guid}")]
-    [Authorize(Policy = "AnyAdmin")]
+    [Authorize(Policy = "OrderOrAdmin")]
+    [RequirePermission(Permissions.OrdersView)]
     public async Task<IActionResult> GetOrder(Guid id, CancellationToken ct)
     {
         var result = await _orderService.GetOrderByIdAsync(id, ct);
@@ -36,7 +41,8 @@ public class OrdersController : BaseController
     }
 
     [HttpGet]
-    [Authorize(Policy = "AnyAdmin")]
+    [Authorize(Policy = "OrderOrAdmin")]
+    [RequirePermission(Permissions.OrdersView)]
     public async Task<IActionResult> GetOrders([FromQuery] OrderQueryRequest request, CancellationToken ct)
     {
         var result = await _orderService.GetPagedOrdersAsync(request, ct);
@@ -44,7 +50,8 @@ public class OrdersController : BaseController
     }
 
     [HttpPatch("{id:guid}/status")]
-    [Authorize(Policy = "AnyAdmin")]
+    [Authorize(Policy = "OrderOrAdmin")]
+    [RequirePermission(Permissions.OrdersFulfill)]
     public async Task<IActionResult> UpdateStatus(Guid id, [FromBody] OrderStatusDto request, CancellationToken ct)
     {
         var adminName = User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value ?? 
@@ -55,8 +62,22 @@ public class OrdersController : BaseController
         return StatusCode(result.StatusCode, result);
     }
 
+    [HttpPatch("bulk-status")]
+    [Authorize(Policy = "OrderOrAdmin")]
+    [RequirePermission(Permissions.OrdersFulfill)]
+    public async Task<IActionResult> BulkUpdateStatus([FromBody] BulkOrderStatusRequest request, CancellationToken ct)
+    {
+        var adminName = User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value ?? 
+                         User.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value ?? 
+                         User.Identity?.Name ?? "Admin";
+
+        var result = await _orderService.BulkUpdateOrderStatusAsync(request, adminName, ct);
+        return StatusCode(result.StatusCode, result);
+    }
+
     [HttpPost("{id:guid}/notes")]
-    [Authorize(Policy = "AnyAdmin")]
+    [Authorize(Policy = "OrderOrAdmin")]
+    [RequirePermission(Permissions.OrdersNotes)]
     public async Task<IActionResult> AddNote(Guid id, [FromBody] AddOrderNoteRequest request, CancellationToken ct)
     {
         var adminName = User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value ?? 
@@ -68,7 +89,8 @@ public class OrdersController : BaseController
     }
 
     [HttpPatch("{id:guid}/stockout")]
-    [Authorize(Policy = "AnyAdmin")]
+    [Authorize(Policy = "OrderOrAdmin")]
+    [RequirePermission(Permissions.OrdersFulfill)]
     public async Task<IActionResult> FlagStockOut(Guid id, CancellationToken ct)
     {
         var adminName = User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value ?? 
@@ -80,7 +102,8 @@ public class OrdersController : BaseController
     }
 
     [HttpPatch("{id:guid}/refund")]
-    [Authorize(Policy = "SuperAdmin")]
+    [Authorize(Policy = "AnyAdmin")]
+    [RequirePermission(Permissions.OrdersRefund)]
     public async Task<IActionResult> ProcessRefund(Guid id, [FromBody] ProcessRefundRequest request, CancellationToken ct)
     {
         var adminName = User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value ?? 
@@ -92,16 +115,117 @@ public class OrdersController : BaseController
     }
 
     [HttpGet("export/csv")]
-    [Authorize(Policy = "AnyAdmin")]
-    public async Task<IActionResult> ExportCsv(CancellationToken ct)
+    [Authorize(Policy = "OrderOrAdmin")]
+    [RequirePermission(Permissions.OrdersExport)]
+    public async Task<IActionResult> ExportCsv([FromQuery] DateTime? startDate, [FromQuery] DateTime? endDate, CancellationToken ct)
     {
-        var csvBytes = await _orderService.ExportOrdersToCsvAsync(ct);
+        var csvBytes = await _orderService.ExportOrdersToCsvAsync(startDate, endDate, ct);
         var filename = $"Orders_Export_{System.DateTime.UtcNow:yyyyMMdd_HHmmss}.csv";
         return File(csvBytes, "text/csv", filename);
     }
 
+    [HttpGet("export/excel")]
+    [Authorize(Policy = "OrderOrAdmin")]
+    [RequirePermission(Permissions.OrdersExport)]
+    public async Task<IActionResult> ExportExcel([FromQuery] DateTime? startDate, [FromQuery] DateTime? endDate, CancellationToken ct)
+    {
+        var xlsxBytes = await _orderService.ExportOrdersToExcelAsync(startDate, endDate, ct);
+        var filename = $"Orders_Export_{System.DateTime.UtcNow:yyyyMMdd_HHmmss}.xlsx";
+        return File(xlsxBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", filename);
+    }
+
+    [HttpGet("{id:guid}/invoice")]
+    [AllowAnonymous]
+    [EnableRateLimiting("LookupPolicy")]
+    public async Task<IActionResult> DownloadInvoice(
+        Guid id, 
+        [FromQuery] string? token,
+        [FromQuery] string? mobile, 
+        [FromQuery] string? pincode, 
+        [FromServices] IInvoiceService invoiceService, 
+        CancellationToken ct)
+    {
+        // Verify access: Admin or Owner (via token OR mobile & pincode validation)
+        bool isAuthorized = User.Identity?.IsAuthenticated == true;
+        
+        if (!isAuthorized)
+        {
+            bool hasValidToken = !string.IsNullOrWhiteSpace(token) && _orderService.VerifyOrderAccessToken(id, token);
+            bool hasValidCredentials = !string.IsNullOrWhiteSpace(mobile) && 
+                                       !string.IsNullOrWhiteSpace(pincode) && 
+                                       await _orderService.VerifyOrderAccessAsync(id, mobile, pincode, ct);
+
+            if (!hasValidToken && !hasValidCredentials)
+            {
+                return Unauthorized(JsonModel<object>.Error("Unauthorized: A valid access token or matching mobile and pincode are required for anonymous downloads."));
+            }
+        }
+
+        var result = await invoiceService.GenerateInvoiceAsync(id, ct);
+        if (result.StatusCode != 200 || result.Data == null)
+        {
+            return StatusCode(result.StatusCode, result);
+        }
+        return File(result.Data.PdfContent, result.Data.ContentType, $"Invoice_{result.Data.InvoiceNumber}.pdf");
+    }
+
+    [HttpGet("{id:guid}/delivery-challan")]
+    [AllowAnonymous]
+    [EnableRateLimiting("LookupPolicy")]
+    public async Task<IActionResult> DownloadDeliveryChallan(
+        Guid id, 
+        [FromQuery] string? token,
+        [FromQuery] string? mobile, 
+        [FromQuery] string? pincode, 
+        [FromServices] IInvoiceService invoiceService, 
+        CancellationToken ct)
+    {
+        // Verify access: Admin or Owner (via token OR mobile & pincode validation)
+        bool isAuthorized = User.Identity?.IsAuthenticated == true;
+        
+        if (!isAuthorized)
+        {
+            bool hasValidToken = !string.IsNullOrWhiteSpace(token) && _orderService.VerifyOrderAccessToken(id, token);
+            bool hasValidCredentials = !string.IsNullOrWhiteSpace(mobile) && 
+                                       !string.IsNullOrWhiteSpace(pincode) && 
+                                       await _orderService.VerifyOrderAccessAsync(id, mobile, pincode, ct);
+
+            if (!hasValidToken && !hasValidCredentials)
+            {
+                return Unauthorized(JsonModel<object>.Error("Unauthorized: A valid access token or matching mobile and pincode are required for anonymous downloads."));
+            }
+        }
+
+        var result = await invoiceService.GenerateDeliveryChallanAsync(id, enforceDispatchedStatus: !isAuthorized, ct: ct);
+        if (result.StatusCode != 200 || result.Data == null)
+        {
+            return StatusCode(result.StatusCode, result);
+        }
+        return File(result.Data.PdfContent, result.Data.ContentType, $"Challan_{result.Data.ChallanNumber}.pdf");
+    }
+
+    [HttpPost("{id:guid}/notify")]
+    [Authorize(Policy = "OrderOrAdmin")]
+    public async Task<IActionResult> SendOrderNotification(
+        Guid id,
+        [FromQuery] string? type,
+        [FromServices] IOrderNotificationService notificationService,
+        CancellationToken ct)
+    {
+        if (type?.ToLowerInvariant() == "dispatch")
+        {
+            var res = await notificationService.SendOrderDispatchedAsync(id, ct);
+            return StatusCode(res.StatusCode, res);
+        }
+        else
+        {
+            var res = await notificationService.SendOrderConfirmationAsync(id, ct);
+            return StatusCode(res.StatusCode, res);
+        }
+    }
+
     [HttpGet("customers")]
-    [Authorize(Policy = "AnyAdmin")]
+    [Authorize(Policy = "OrderOrAdmin")]
     public async Task<IActionResult> GetCustomers(CancellationToken ct)
     {
         var result = await _orderService.GetCustomersAsync(ct);
@@ -109,87 +233,52 @@ public class OrdersController : BaseController
     }
 
     [HttpGet("customers/{mobile}")]
-    [Authorize(Policy = "AnyAdmin")]
+    [Authorize(Policy = "OrderOrAdmin")]
     public async Task<IActionResult> GetCustomerOrders(string mobile, CancellationToken ct)
     {
         var result = await _orderService.GetOrdersByCustomerAsync(mobile, ct);
         return StatusCode(result.StatusCode, result);
     }
 
-    [HttpPost("webhook")]
+    [HttpGet("{id:guid}/lookup")]
     [AllowAnonymous]
-    public async Task<IActionResult> PaymentWebhook(CancellationToken ct)
+    [EnableRateLimiting("LookupPolicy")]
+    public async Task<IActionResult> GetOrderLookup(
+        Guid id, 
+        [FromQuery] string? token, 
+        [FromQuery] string? mobile, 
+        [FromQuery] string? pincode, 
+        CancellationToken ct)
     {
-        // 1. Read raw request body for signature verification
-        Request.EnableBuffering();
-        using var reader = new System.IO.StreamReader(Request.Body, System.Text.Encoding.UTF8, true, 1024, true);
-        var rawBody = await reader.ReadToEndAsync();
-        Request.Body.Position = 0; // Reset position for model binder
+        bool isAuthorized = User.Identity?.IsAuthenticated == true;
 
-        var signature = Request.Headers["X-Jodo-Signature"].ToString();
-        var secret = _config["Jodo:WebhookSecret"];
-
-        // 2. Perform signature validation if secret is configured and not default placeholder
-        if (!string.IsNullOrEmpty(secret) && secret != "YOUR_JODO_WEBHOOK_SECRET")
+        if (!isAuthorized)
         {
-            if (string.IsNullOrEmpty(signature))
-            {
-                return BadRequest(JsonModel<bool>.Error("Missing X-Jodo-Signature header."));
-            }
+            bool hasValidToken = !string.IsNullOrWhiteSpace(token) && _orderService.VerifyOrderAccessToken(id, token);
+            bool hasValidCredentials = !string.IsNullOrWhiteSpace(mobile) && 
+                                       !string.IsNullOrWhiteSpace(pincode) && 
+                                       await _orderService.VerifyOrderAccessAsync(id, mobile, pincode, ct);
 
-            using var hmac = new System.Security.Cryptography.HMACSHA256(System.Text.Encoding.UTF8.GetBytes(secret));
-            var hashBytes = hmac.ComputeHash(System.Text.Encoding.UTF8.GetBytes(rawBody));
-            var calculatedSignature = Convert.ToHexString(hashBytes).ToLower();
-
-            if (!string.Equals(calculatedSignature, signature.ToLower(), StringComparison.OrdinalIgnoreCase))
+            if (!hasValidToken && !hasValidCredentials)
             {
-                return BadRequest(JsonModel<bool>.Error("Invalid webhook signature."));
+                return Unauthorized(JsonModel<object>.Error("Unauthorized: A valid access token or matching mobile and pincode are required to view order details.", 401));
             }
         }
 
-        // 3. Deserialize body
-        JodoWebhookPayload? payload;
-        try
-        {
-            payload = System.Text.Json.JsonSerializer.Deserialize<JodoWebhookPayload>(rawBody, new System.Text.Json.JsonSerializerOptions
-            {
-                PropertyNameCaseInsensitive = true
-            });
-        }
-        catch
-        {
-            return BadRequest(JsonModel<bool>.Error("Invalid payload format."));
-        }
+        var result = await _orderService.GetOrderLookupAsync(id, ct);
+        return StatusCode(result.StatusCode, result);
+    }
 
-        if (payload == null || string.IsNullOrEmpty(payload.OrderId) || string.IsNullOrEmpty(payload.TransactionId))
+    [HttpGet("lookup")]
+    [AllowAnonymous]
+    [EnableRateLimiting("LookupPolicy")]
+    public async Task<IActionResult> LookupOrders([FromQuery] string mobile, [FromQuery] string pincode, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(mobile) || string.IsNullOrEmpty(pincode))
         {
-            return BadRequest(JsonModel<bool>.Error("OrderId and TransactionId are required."));
+            return BadRequest(JsonModel<object>.Error("Mobile number and pincode are required."));
         }
-
-        if (!Guid.TryParse(payload.OrderId, out var orderId))
-        {
-            return BadRequest(JsonModel<bool>.Error("Invalid OrderId format. Must be a Guid."));
-        }
-
-        // 4. Confirm payment based on transaction status
-        if (string.Equals(payload.Status, "SUCCESS", StringComparison.OrdinalIgnoreCase) || 
-            string.Equals(payload.Status, "PAID", StringComparison.OrdinalIgnoreCase))
-        {
-            var result = await _orderService.ConfirmPaymentAsync(orderId, payload.TransactionId, ct);
-            return StatusCode(result.StatusCode, result);
-        }
-        else
-        {
-            // If payment failed, return success to the gateway indicating we processed the webhook
-            return Ok(JsonModel<bool>.Success(true, $"Webhook received with status: {payload.Status}"));
-        }
+        var result = await _orderService.LookupOrdersAsync(mobile, pincode, ct);
+        return StatusCode(result.StatusCode, result);
     }
 }
-
-public record JodoWebhookPayload(
-    string OrderId,
-    string TransactionId,
-    string Status,
-    decimal Amount,
-    string Message
-);

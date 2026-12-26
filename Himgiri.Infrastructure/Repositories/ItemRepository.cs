@@ -1,4 +1,5 @@
 using Himgiri.Core.Entities;
+using Himgiri.Core.Enums;
 using Himgiri.Core.Interfaces.Repositories;
 using Himgiri.Core.Models;
 using Himgiri.Core.DTOs;
@@ -170,20 +171,39 @@ public class ItemRepository : IItemRepository
 
         return new CompletedStatsDto(totalCount, totalPurchaseValue, totalRetailValue, mostCompletedCategory);
     }
-
     public async Task<DashboardStatsDto> GetDashboardStatsAsync(CancellationToken ct = default)
     {
+        var globalDefault = await _db.VendorSettings
+            .Select(vs => vs.DefaultLowStockThreshold)
+            .FirstOrDefaultAsync(ct);
+        if (globalDefault <= 0)
+        {
+            globalDefault = 10;
+        }
+
         var totalItems = await _db.Items.CountAsync(i => !i.IsDeleted, ct);
-        var lowStockCount = await _db.Items.CountAsync(i => i.StockQty < 10 && !i.IsDeleted && i.IsStockInitialized, ct);
+        var lowStockCount = await _db.Items.CountAsync(i => i.StockQty < (i.LowStockThreshold ?? globalDefault) && !i.IsDeleted && i.IsStockInitialized, ct);
         var outOfStockCount = await _db.Items.CountAsync(i => i.StockQty == 0 && !i.IsDeleted && i.IsStockInitialized, ct);
+
+        var totalOrders = await _db.Orders.CountAsync(o => o.PaymentStatus == PaymentStatus.Success && !o.IsDeleted, ct);
+
+        // "Today" must mean the current calendar day in India, not the UTC calendar day —
+        // Order.CreatedAt is stored in UTC, so using DateTime.UtcNow.Date directly would roll
+        // "today" over at 5:30 AM IST instead of midnight IST.
+        var (todayStart, todayEnd) = Himgiri.Core.Helpers.IstDateHelper.GetTodayBoundariesUtc();
+        var revenueToday = await _db.Orders
+            .Where(o => o.PaymentStatus == PaymentStatus.Success && !o.IsDeleted && o.CreatedAt >= todayStart && o.CreatedAt < todayEnd)
+            .SumAsync(o => (decimal?)o.GrandTotal, ct) ?? 0.00m;
+
+        var pendingOrders = await _db.Orders.CountAsync(o => (o.Status == OrderStatus.Pending || o.Status == OrderStatus.Confirmed) && !o.IsDeleted, ct);
 
         return new DashboardStatsDto(
             TotalItems: totalItems,
             LowStockCount: lowStockCount,
             OutOfStockCount: outOfStockCount,
-            TotalOrders: 0,
-            RevenueToday: 0.00m,
-            PendingOrders: 0
+            TotalOrders: totalOrders,
+            RevenueToday: revenueToday,
+            PendingOrders: pendingOrders
         );
     }
 
