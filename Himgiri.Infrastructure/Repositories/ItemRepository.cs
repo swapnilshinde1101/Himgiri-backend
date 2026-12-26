@@ -46,7 +46,16 @@ public class ItemRepository : IItemRepository
     {
         try 
         {
+            if (_db.CurrentOrganizationId == Guid.Empty && !_db.IsPlatformBypass)
+                return (new List<Item>(), 0);
+
+            var defaultLowStockThreshold = await _db.VendorSettings
+                .AsNoTracking()
+                .Select(v => (int?)v.DefaultLowStockThreshold)
+                .FirstOrDefaultAsync(ct) ?? 10;
+
             // ── DEFINE PARAMETERS (Explicit NpgsqlParameters for reliability) ──
+            var pOrgId = new NpgsqlParameter("p_OrganizationId", _db.CurrentOrganizationId);
             var pSearch = new NpgsqlParameter("p_SearchTerm", (object?)request.SearchTerm ?? DBNull.Value);
             var pSortCol = new NpgsqlParameter("p_SortColumn", (object?)request.SortColumn ?? "name");
             var pSortDir = new NpgsqlParameter("p_SortDirection", (object?)request.SortDirection ?? "ASC");
@@ -60,12 +69,13 @@ public class ItemRepository : IItemRepository
             var pEndDate = new NpgsqlParameter("p_EndDate", (object?)request.EndDate ?? DBNull.Value);
             var pStockStatus = new NpgsqlParameter("p_StockStatus", (object?)request.StockStatus ?? DBNull.Value);
             var pIsCompleted = new NpgsqlParameter("p_IsCompleted", (object?)request.IsCompleted ?? DBNull.Value);
+            var pLowStock = new NpgsqlParameter("p_DefaultLowStockThreshold", defaultLowStockThreshold);
 
             // ── CALL POSTGRES FUNCTION ──
-            var sql = "SELECT * FROM usp_GetItemsPaged(@p_SearchTerm, @p_SortColumn, @p_SortDirection, @p_PageNumber, @p_PageSize, @p_OnlyInitialized, @p_CategoryId, @p_GradeId, @p_IsActive, @p_StartDate, @p_EndDate, @p_StockStatus, @p_IsCompleted)";
+            var sql = "SELECT * FROM usp_GetItemsPaged(@p_OrganizationId, @p_SearchTerm, @p_SortColumn, @p_SortDirection, @p_PageNumber, @p_PageSize, @p_OnlyInitialized, @p_CategoryId, @p_GradeId, @p_IsActive, @p_StartDate, @p_EndDate, @p_StockStatus, @p_IsCompleted, @p_DefaultLowStockThreshold)";
 
             var spResults = await _db.SpGetItemsPagedResults
-                .FromSqlRaw(sql, pSearch, pSortCol, pSortDir, pPage, pSize, pOnlyInitialized, pCategoryId, pGradeId, pIsActive, pStartDate, pEndDate, pStockStatus, pIsCompleted)
+                .FromSqlRaw(sql, pOrgId, pSearch, pSortCol, pSortDir, pPage, pSize, pOnlyInitialized, pCategoryId, pGradeId, pIsActive, pStartDate, pEndDate, pStockStatus, pIsCompleted, pLowStock)
                 .ToListAsync(ct);
 
             if (!spResults.Any())

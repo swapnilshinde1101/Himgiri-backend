@@ -23,8 +23,16 @@ public static class ServiceExtensions
 {
     public static IServiceCollection AddDatabase(this IServiceCollection services, IConfiguration config)
     {
-        services.AddDbContext<HimgiriDbContext>(options =>
-            options.UseNpgsql(config.GetConnectionString("DefaultConnection")));
+        services.AddScoped<ITenantContext, TenantContext>();
+        services.AddScoped<TenantConnectionInterceptor>();
+        services.AddMemoryCache();
+        services.AddScoped<ITenantResolverService, TenantResolverService>();
+
+        services.AddDbContext<HimgiriDbContext>((sp, options) =>
+        {
+            options.UseNpgsql(config.GetConnectionString("DefaultConnection"));
+            options.AddInterceptors(sp.GetRequiredService<TenantConnectionInterceptor>());
+        });
         return services;
     }
 
@@ -59,6 +67,7 @@ public static class ServiceExtensions
 
         services.AddAuthorization(options =>
         {
+            options.AddPolicy("PlatformSuperAdmin", policy => policy.RequireClaim("is_platform_admin", "true"));
             options.AddPolicy("SuperAdmin", policy => policy.RequireRole("SuperAdmin"));
             options.AddPolicy("InventoryOrAdmin", policy => policy.RequireRole("SuperAdmin", "InventoryManager"));
             options.AddPolicy("OrderOrAdmin", policy => policy.RequireRole("SuperAdmin", "OrderManager"));

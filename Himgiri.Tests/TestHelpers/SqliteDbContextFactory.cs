@@ -1,13 +1,16 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Himgiri.Core.Constants;
+using Himgiri.Core.Interfaces.Services;
 using Himgiri.Infrastructure.Data;
+using Himgiri.Infrastructure.Services;
 
 namespace Himgiri.Tests.TestHelpers;
 
 /// <summary>
 /// Builds a real (Sqlite) HimgiriDbContext for tests that need actual EF Core
-/// behavior — optimistic concurrency checks and ExecuteUpdateAsync — that the
-/// InMemory provider cannot faithfully emulate.
+/// behavior — optimistic concurrency checks, ExecuteUpdateAsync, and global
+/// tenant query filters — that the InMemory provider cannot faithfully emulate.
 /// </summary>
 public static class SqliteDbContextFactory
 {
@@ -26,11 +29,19 @@ public static class SqliteDbContextFactory
         return connection;
     }
 
-    public static HimgiriDbContext CreateContext(SqliteConnection connection)
+    public static HimgiriDbContext CreateContext(SqliteConnection connection, ITenantContext? tenantContext = null)
     {
         var options = new DbContextOptionsBuilder<HimgiriDbContext>()
             .UseSqlite(connection)
             .Options;
-        return new HimgiriDbContext(options);
+
+        if (tenantContext == null)
+        {
+            var defaultCtx = new TenantContext();
+            defaultCtx.BeginScope(TenantConstants.DefaultOrganizationId, TenantConstants.DefaultOrganizationSlug);
+            tenantContext = defaultCtx;
+        }
+
+        return new HimgiriDbContext(options, tenantContext);
     }
 }

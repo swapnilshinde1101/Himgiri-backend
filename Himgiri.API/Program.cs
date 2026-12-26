@@ -40,16 +40,40 @@ builder.Services.AddDataProtection()
 
 builder.Services.AddCors(options =>
 {
+    var allowedOrigins = (builder.Configuration["AllowedOrigins"] ?? "http://localhost:5173")
+        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    var baseDomain = builder.Configuration["Saas:BaseDomain"]?.Trim().ToLowerInvariant();
+
     options.AddPolicy("AllowFrontend", policy =>
     {
         policy
-            .WithOrigins(
-                builder.Configuration["AllowedOrigins"] ?? "http://localhost:5173"
-            )
+            .SetIsOriginAllowed(origin =>
+            {
+                if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri)) return false;
+                if (allowedOrigins.Any(o => string.Equals(o, origin, StringComparison.OrdinalIgnoreCase))) return true;
+                if (uri.Host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)) return true;
+                if (!string.IsNullOrWhiteSpace(baseDomain) &&
+                    (string.Equals(uri.Host, baseDomain, StringComparison.OrdinalIgnoreCase) ||
+                     uri.Host.EndsWith($".{baseDomain}", StringComparison.OrdinalIgnoreCase)))
+                {
+                    return true;
+                }
+                return false;
+            })
             .AllowAnyHeader()
-            .AllowAnyMethod();
+            .AllowAnyMethod()
+            .AllowCredentials();
     });
 });
+
+static string BuildTenantRateLimitKey(HttpContext httpContext)
+{
+    var orgId = httpContext.Items["OrganizationId"]?.ToString()
+                ?? httpContext.Request.Headers["X-Tenant-Slug"].FirstOrDefault()
+                ?? "global";
+    var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous";
+    return $"{orgId}:{ip}";
+}
 
 builder.Services.AddRateLimiter(options =>
 {
@@ -73,7 +97,7 @@ builder.Services.AddRateLimiter(options =>
 
     options.AddPolicy("AuthPolicy", httpContext =>
         System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
-            httpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+            BuildTenantRateLimitKey(httpContext),
             _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
             {
                 PermitLimit = 10,
@@ -83,7 +107,7 @@ builder.Services.AddRateLimiter(options =>
 
     options.AddPolicy("OrderCreationPolicy", httpContext =>
         System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
-            httpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+            BuildTenantRateLimitKey(httpContext),
             _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
             {
                 PermitLimit = 15,
@@ -93,7 +117,7 @@ builder.Services.AddRateLimiter(options =>
 
     options.AddPolicy("LookupPolicy", httpContext =>
         System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
-            httpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+            BuildTenantRateLimitKey(httpContext),
             _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
             {
                 PermitLimit = 20,
@@ -103,7 +127,7 @@ builder.Services.AddRateLimiter(options =>
 
     options.AddPolicy("PaymentInitiatePolicy", httpContext =>
         System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
-            httpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+            BuildTenantRateLimitKey(httpContext),
             _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
             {
                 PermitLimit = 15,
@@ -136,8 +160,9 @@ app.UseMiddleware<ApiAuditLoggingMiddleware>();
 app.UseSerilogRequestLogging(); // Structured request logging
 
 app.UseCors("AllowFrontend");
-app.UseRateLimiter();
 app.UseAuthentication();
+app.UseMiddleware<TenantResolutionMiddleware>();
+app.UseRateLimiter();
 app.UseAuthorization();
 
 // ── Hangfire Dashboard ──

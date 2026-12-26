@@ -1,6 +1,11 @@
+using System.Linq.Expressions;
+using System.Reflection;
 using Himgiri.Core.Constants;
 using Himgiri.Core.Entities;
 using Himgiri.Core.Enums;
+using Himgiri.Core.Interfaces;
+using Himgiri.Core.Interfaces.Services;
+using Himgiri.Infrastructure.Services;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
@@ -8,7 +13,22 @@ namespace Himgiri.Infrastructure.Data;
 
 public class HimgiriDbContext : DbContext, IDataProtectionKeyContext
 {
-    public HimgiriDbContext(DbContextOptions<HimgiriDbContext> options) : base(options) { }
+    private readonly ITenantContext _tenantContext;
+
+    // Evaluated dynamically per query by EF Core inside HasQueryFilter expressions.
+    public Guid CurrentOrganizationId => _tenantContext.OrganizationId;
+    public bool IsPlatformBypass => _tenantContext.IsPlatformBypass;
+
+    public HimgiriDbContext(DbContextOptions<HimgiriDbContext> options, ITenantContext tenantContext) : base(options)
+    {
+        _tenantContext = tenantContext;
+    }
+
+    // Fail-closed fallback constructor (Guid.Empty, IsPlatformBypass = false) for design-time
+    // tooling and tests that construct the context without DI.
+    public HimgiriDbContext(DbContextOptions<HimgiriDbContext> options) : this(options, new TenantContext())
+    {
+    }
 
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
@@ -686,10 +706,117 @@ public class HimgiriDbContext : DbContext, IDataProtectionKeyContext
             new SchoolKitItem { OrganizationId = defaultOrgId, SchoolKitId = kit3Id, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000032"), Quantity = 1 },
             new SchoolKitItem { OrganizationId = defaultOrgId, SchoolKitId = kit3Id, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000033"), Quantity = 1 }
         );
+
+        // ═══════════════════════════════════════════
+        // GLOBAL TENANT QUERY FILTERS (Fail Closed)
+        // ═══════════════════════════════════════════
+        ApplyTenantQueryFilters(modelBuilder);
+    }
+
+    private void ApplyTenantQueryFilters(ModelBuilder modelBuilder)
+    {
+        var contextConst = Expression.Constant(this);
+        var bypassProp = Expression.Property(contextConst, nameof(IsPlatformBypass));
+        var currentOrgProp = Expression.Property(contextConst, nameof(CurrentOrganizationId));
+
+        foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+        {
+            var clrType = entityType.ClrType;
+            if (typeof(ITenantEntity).IsAssignableFrom(clrType))
+            {
+                var param = Expression.Parameter(clrType, "e");
+                var orgMatch = Expression.Equal(
+                    Expression.Property(param, nameof(ITenantEntity.OrganizationId)),
+                    currentOrgProp);
+                Expression tenantExpr = Expression.OrElse(bypassProp, orgMatch);
+
+                // ItemGrade and SchoolKitItem do not inherit BaseEntity (no IsDeleted column).
+                if (typeof(BaseEntity).IsAssignableFrom(clrType))
+                {
+                    var notDeleted = Expression.Not(Expression.Property(param, nameof(BaseEntity.IsDeleted)));
+                    tenantExpr = Expression.AndAlso(notDeleted, tenantExpr);
+                }
+
+                var lambda = Expression.Lambda(tenantExpr, param);
+                modelBuilder.Entity(clrType).HasQueryFilter(lambda);
+            }
+        }
+
+        // Hybrid table: statutory slabs (OrganizationId == null) are readable by every tenant;
+        // custom slabs (non-null) are isolated to their owning tenant.
+        modelBuilder.Entity<GstRate>().HasQueryFilter(g =>
+            !g.IsDeleted && (IsPlatformBypass || g.OrganizationId == null || g.OrganizationId == CurrentOrganizationId));
     }
 
     public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
+        // ── Cross-Tenant Write Guard & Auto-Stamp ──
+        if (!IsPlatformBypass)
+        {
+            foreach (var entry in ChangeTracker.Entries<ITenantEntity>())
+            {
+                if (entry.State == EntityState.Added)
+                {
+                    if (CurrentOrganizationId == Guid.Empty)
+                    {
+                        throw new UnauthorizedAccessException(
+                            $"Cannot insert tenant entity '{entry.Entity.GetType().Name}' without an active tenant scope.");
+                    }
+
+                    if (entry.Entity.OrganizationId == Guid.Empty)
+                    {
+                        entry.Entity.OrganizationId = CurrentOrganizationId;
+                    }
+                    else if (entry.Entity.OrganizationId != CurrentOrganizationId)
+                    {
+                        throw new UnauthorizedAccessException(
+                            $"Cross-tenant write blocked for '{entry.Entity.GetType().Name}'.");
+                    }
+                }
+                else if (entry.State == EntityState.Modified || entry.State == EntityState.Deleted)
+                {
+                    var orgProp = entry.Property(nameof(ITenantEntity.OrganizationId));
+                    var originalOrgId = (Guid)orgProp.OriginalValue!;
+                    var currentVal = (Guid)orgProp.CurrentValue!;
+
+                    if (originalOrgId != CurrentOrganizationId || currentVal != originalOrgId)
+                    {
+                        throw new UnauthorizedAccessException(
+                            $"Cross-tenant modification blocked for '{entry.Entity.GetType().Name}'.");
+                    }
+                }
+            }
+
+            // Hybrid GstRate guard: non-platform scopes cannot mutate shared statutory slabs
+            // (OrganizationId == null) or another tenant's custom slabs.
+            foreach (var entry in ChangeTracker.Entries<GstRate>())
+            {
+                if (entry.State == EntityState.Added)
+                {
+                    if (CurrentOrganizationId == Guid.Empty)
+                    {
+                        throw new UnauthorizedAccessException("Cannot insert GstRate without an active tenant scope.");
+                    }
+                    if (!entry.Entity.OrganizationId.HasValue || entry.Entity.OrganizationId == Guid.Empty)
+                    {
+                        entry.Entity.OrganizationId = CurrentOrganizationId;
+                    }
+                    else if (entry.Entity.OrganizationId != CurrentOrganizationId)
+                    {
+                        throw new UnauthorizedAccessException("Cross-tenant GstRate write blocked.");
+                    }
+                }
+                else if (entry.State == EntityState.Modified || entry.State == EntityState.Deleted)
+                {
+                    var originalOrgId = entry.Property(x => x.OrganizationId).OriginalValue;
+                    var currentOrgVal = entry.Property(x => x.OrganizationId).CurrentValue;
+                    if (originalOrgId == null || originalOrgId != CurrentOrganizationId || currentOrgVal != originalOrgId)
+                    {
+                        throw new UnauthorizedAccessException("Cannot modify shared statutory or cross-tenant GstRate.");
+                    }
+                }
+            }
+        }
         var itemEntries = ChangeTracker.Entries<Item>();
         foreach (var entry in itemEntries)
         {

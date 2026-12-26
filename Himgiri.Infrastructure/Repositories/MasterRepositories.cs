@@ -16,8 +16,11 @@ public class GradeRepository : IGradeRepository
 
     public async Task<(List<Grade> Items, int TotalCount)> GetPagedAsync(BaseRequest request, CancellationToken ct = default)
     {
+        if (_db.CurrentOrganizationId == Guid.Empty && !_db.IsPlatformBypass)
+            return (new List<Grade>(), 0);
+
         var spResults = await _db.SpGetGradesPagedResults
-            .FromSqlInterpolated($"SELECT * FROM usp_GetGradesPaged({request.SearchTerm}, {request.PageNumber}, {request.PageSize})")
+            .FromSqlInterpolated($"SELECT * FROM usp_GetGradesPaged({_db.CurrentOrganizationId}, {request.SearchTerm}, {request.PageNumber}, {request.PageSize})")
             .ToListAsync(ct);
 
         if (!spResults.Any()) return (new List<Grade>(), 0);
@@ -70,8 +73,11 @@ public class CategoryRepository : ICategoryRepository
 
     public async Task<(List<ItemCategory> Items, int TotalCount)> GetPagedAsync(BaseRequest request, CancellationToken ct = default)
     {
+        if (_db.CurrentOrganizationId == Guid.Empty && !_db.IsPlatformBypass)
+            return (new List<ItemCategory>(), 0);
+
         var spResults = await _db.SpGetCategoriesPagedResults
-            .FromSqlInterpolated($"SELECT * FROM usp_GetCategoriesPaged({request.SearchTerm}, {request.PageNumber}, {request.PageSize})")
+            .FromSqlInterpolated($"SELECT * FROM usp_GetCategoriesPaged({_db.CurrentOrganizationId}, {request.SearchTerm}, {request.PageNumber}, {request.PageSize})")
             .ToListAsync(ct);
 
         if (!spResults.Any()) return (new List<ItemCategory>(), 0);

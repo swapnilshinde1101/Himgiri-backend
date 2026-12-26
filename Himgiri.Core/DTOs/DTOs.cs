@@ -5,6 +5,17 @@ namespace Himgiri.Core.DTOs;
 // ── Auth ──
 public record LoginRequest(string Email, string Password);
 
+public record OrganizationSummaryDto(
+    Guid Id,
+    string Name,
+    string Slug,
+    AdminRole Role,
+    bool IsPrimaryAdmin,
+    OrganizationStatus Status
+);
+
+public record SwitchOrganizationRequest(Guid OrganizationId);
+
 public record LoginResponse(
     string Token,
     string RefreshToken,
@@ -12,7 +23,12 @@ public record LoginResponse(
     string Email,
     AdminRole Role,
     DateTime ExpiresAt,
-    System.Collections.Generic.IReadOnlyList<string>? Permissions = null
+    System.Collections.Generic.IReadOnlyList<string>? Permissions = null,
+    Guid? ActiveOrganizationId = null,
+    string? ActiveOrganizationSlug = null,
+    string? ActiveOrganizationName = null,
+    bool IsPlatformSuperAdmin = false,
+    System.Collections.Generic.IReadOnlyList<OrganizationSummaryDto>? Organizations = null
 );
 
 public record RefreshTokenRequest(string RefreshToken);
@@ -20,7 +36,8 @@ public record RefreshTokenRequest(string RefreshToken);
 public record RefreshTokenResponse(
     string Token,
     string RefreshToken,
-    DateTime ExpiresAt
+    DateTime ExpiresAt,
+    Guid? ActiveOrganizationId = null
 );
 
 // ── Items ──

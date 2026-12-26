@@ -56,6 +56,28 @@ public class AuthController : BaseController
         return OkResponse<object?>(null, "Logged out.");
     }
 
+    [HttpPost("switch-organization")]
+    [Authorize]
+    public async Task<IActionResult> SwitchOrganization([FromBody] SwitchOrganizationRequest request, CancellationToken ct)
+    {
+        var userIdClaim = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        if (!Guid.TryParse(userIdClaim, out var userId))
+            return ErrorResponse("Invalid authentication token.", 401);
+
+        try
+        {
+            var result = await _authService.SwitchOrganizationAsync(userId, request.OrganizationId, ct);
+            if (result is null)
+                return ErrorResponse("You do not have access to this organization.", 403);
+
+            return OkResponse(result, "Organization switched successfully.");
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return ErrorResponse(ex.Message, 403);
+        }
+    }
+
     /// <summary>
     /// Checks if the current token is valid and the server is alive.
     /// </summary>

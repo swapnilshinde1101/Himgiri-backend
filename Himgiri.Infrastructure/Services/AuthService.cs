@@ -2,10 +2,11 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using Himgiri.Core.Constants;
 using Himgiri.Core.DTOs;
 using Himgiri.Core.Entities;
+using Himgiri.Core.Enums;
 using Himgiri.Core.Interfaces.Services;
-using Himgiri.Core.Security;
 using Himgiri.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -75,19 +76,146 @@ public class AuthService : IAuthService
             return null;
         }
 
-        // 3. Reset failed attempts on successful login
+        // 3. Load active organization memberships (multi-org support via UserOrganizationRole)
+        var memberships = await _db.UserOrganizationRoles
+            .Include(m => m.Organization)
+            .Where(m => m.UserId == user.Id && m.IsActive && !m.IsDeleted &&
+                        m.Organization.IsActive && !m.Organization.IsDeleted)
+            .OrderByDescending(m => m.IsPrimaryAdmin)
+            .ThenBy(m => m.Organization.Name)
+            .ToListAsync(ct);
+
+        if (!memberships.Any())
+        {
+            throw new UnauthorizedAccessException("Account is not assigned to any active organization.");
+        }
+
+        var activeMembership = memberships.FirstOrDefault(m => m.Organization.Status != OrganizationStatus.Suspended);
+        if (activeMembership is null)
+        {
+            throw new UnauthorizedAccessException("Your organization account is currently suspended.");
+        }
+
+        // 4. Reset failed attempts on successful login
         user.AccessFailedCount = 0;
         user.LockoutEnd = null;
         user.LastLoginAt = DateTime.UtcNow;
 
+        var activeOrg = activeMembership.Organization;
+        var permissions = activeMembership.GetEffectivePermissions();
         var expiry = DateTime.UtcNow.Add(AccessTokenLifetime);
-        var token = GenerateToken(user);
-        var (refreshToken, _) = IssueRefreshToken(user.Id);
-        var permissions = user.GetEffectivePermissions();
+        var token = GenerateToken(user, activeOrg.Id, activeMembership.Role, permissions);
+        var (refreshToken, _) = IssueRefreshToken(user.Id, activeOrg.Id);
 
         await _db.SaveChangesAsync(ct);
 
-        return new LoginResponse(token, refreshToken, user.Name, user.Email, user.Role, expiry, permissions);
+        var orgSummaries = memberships
+            .Select(m => new OrganizationSummaryDto(
+                m.Organization.Id,
+                m.Organization.Name,
+                m.Organization.Slug,
+                m.Role,
+                m.IsPrimaryAdmin,
+                m.Organization.Status))
+            .ToList();
+
+        return new LoginResponse(
+            token,
+            refreshToken,
+            user.Name,
+            user.Email,
+            activeMembership.Role,
+            expiry,
+            permissions,
+            activeOrg.Id,
+            activeOrg.Slug,
+            activeOrg.Name,
+            user.IsPlatformSuperAdmin,
+            orgSummaries);
+    }
+
+    public async Task<LoginResponse?> SwitchOrganizationAsync(Guid userId, Guid targetOrganizationId, CancellationToken ct = default)
+    {
+        if (userId == Guid.Empty || targetOrganizationId == Guid.Empty)
+            return null;
+
+        var user = await _db.AdminUsers
+            .FirstOrDefaultAsync(u => u.Id == userId && !u.IsDeleted, ct);
+
+        if (user is null || !user.IsActive || (user.LockoutEnd.HasValue && user.LockoutEnd > DateTime.UtcNow))
+            return null;
+
+        var targetOrg = await _db.Organizations
+            .FirstOrDefaultAsync(o => o.Id == targetOrganizationId && o.IsActive && !o.IsDeleted, ct);
+
+        if (targetOrg is null)
+            return null;
+
+        if (targetOrg.Status == OrganizationStatus.Suspended && !user.IsPlatformSuperAdmin)
+            throw new UnauthorizedAccessException("This organization account is currently suspended.");
+
+        var membership = await _db.UserOrganizationRoles
+            .FirstOrDefaultAsync(m =>
+                m.UserId == userId &&
+                m.OrganizationId == targetOrganizationId &&
+                m.IsActive && !m.IsDeleted, ct);
+
+        AdminRole effectiveRole;
+        IReadOnlyList<string> permissions;
+
+        if (membership != null)
+        {
+            effectiveRole = membership.Role;
+            permissions = membership.GetEffectivePermissions();
+        }
+        else if (user.IsPlatformSuperAdmin)
+        {
+            // Platform super admins may switch into any active tenant with SuperAdmin scope.
+            effectiveRole = AdminRole.SuperAdmin;
+            permissions = Core.Security.RolePermissionMapping.GetPermissionsForRole(AdminRole.SuperAdmin);
+        }
+        else
+        {
+            return null;
+        }
+
+        var allMemberships = await _db.UserOrganizationRoles
+            .Include(m => m.Organization)
+            .Where(m => m.UserId == userId && m.IsActive && !m.IsDeleted &&
+                        m.Organization.IsActive && !m.Organization.IsDeleted)
+            .OrderByDescending(m => m.IsPrimaryAdmin)
+            .ThenBy(m => m.Organization.Name)
+            .ToListAsync(ct);
+
+        var expiry = DateTime.UtcNow.Add(AccessTokenLifetime);
+        var token = GenerateToken(user, targetOrg.Id, effectiveRole, permissions);
+        var (refreshToken, _) = IssueRefreshToken(user.Id, targetOrg.Id);
+
+        await _db.SaveChangesAsync(ct);
+
+        var orgSummaries = allMemberships
+            .Select(m => new OrganizationSummaryDto(
+                m.Organization.Id,
+                m.Organization.Name,
+                m.Organization.Slug,
+                m.Role,
+                m.IsPrimaryAdmin,
+                m.Organization.Status))
+            .ToList();
+
+        return new LoginResponse(
+            token,
+            refreshToken,
+            user.Name,
+            user.Email,
+            effectiveRole,
+            expiry,
+            permissions,
+            targetOrg.Id,
+            targetOrg.Slug,
+            targetOrg.Name,
+            user.IsPlatformSuperAdmin,
+            orgSummaries);
     }
 
     public async Task<RefreshTokenResponse?> RefreshAsync(string refreshToken, CancellationToken ct = default)
@@ -125,27 +253,69 @@ public class AuthService : IAuthService
         if (user is null || user.IsDeleted || !user.IsActive ||
             (user.LockoutEnd.HasValue && user.LockoutEnd > DateTime.UtcNow))
         {
-            // Account was deactivated/deleted/locked since this refresh token was issued —
-            // this is the actual point that closes the old "revocation" gap: instead of the
-            // access token staying valid for up to 8 hours regardless, the very next refresh
-            // (at most 15 minutes later) fails outright.
             existing.RevokedAt = DateTime.UtcNow;
             await _db.SaveChangesAsync(ct);
             return null;
         }
 
+        // Resolve and re-verify active membership for the token's ActiveOrganizationId
+        Guid targetOrgId = existing.ActiveOrganizationId ?? Guid.Empty;
+        UserOrganizationRole? membership = null;
+
+        if (targetOrgId != Guid.Empty)
+        {
+            membership = await _db.UserOrganizationRoles
+                .Include(m => m.Organization)
+                .FirstOrDefaultAsync(m =>
+                    m.UserId == user.Id &&
+                    m.OrganizationId == targetOrgId &&
+                    m.IsActive && !m.IsDeleted &&
+                    m.Organization.IsActive && !m.Organization.IsDeleted, ct);
+        }
+        else
+        {
+            membership = await _db.UserOrganizationRoles
+                .Include(m => m.Organization)
+                .Where(m => m.UserId == user.Id && m.IsActive && !m.IsDeleted &&
+                            m.Organization.IsActive && !m.Organization.IsDeleted)
+                .OrderByDescending(m => m.IsPrimaryAdmin)
+                .FirstOrDefaultAsync(ct);
+            targetOrgId = membership?.OrganizationId ?? Guid.Empty;
+        }
+
+        if (membership is null)
+        {
+            // Membership revoked or org deactivated since token was issued — fail refresh.
+            if (!user.IsPlatformSuperAdmin || targetOrgId == Guid.Empty)
+            {
+                existing.RevokedAt = DateTime.UtcNow;
+                await _db.SaveChangesAsync(ct);
+                return null;
+            }
+        }
+        else if (membership.Organization.Status == OrganizationStatus.Suspended && !user.IsPlatformSuperAdmin)
+        {
+            existing.RevokedAt = DateTime.UtcNow;
+            await _db.SaveChangesAsync(ct);
+            return null;
+        }
+
+        var effectiveRole = membership?.Role ?? AdminRole.SuperAdmin;
+        var permissions = membership?.GetEffectivePermissions()
+                          ?? Core.Security.RolePermissionMapping.GetPermissionsForRole(effectiveRole);
+
         // Rotate: issue a new pair, revoke the old one and link it to its replacement.
-        var (newRefreshToken, newRefreshTokenId) = IssueRefreshToken(user.Id);
+        var (newRefreshToken, newRefreshTokenId) = IssueRefreshToken(user.Id, targetOrgId);
 
         existing.RevokedAt = DateTime.UtcNow;
         existing.ReplacedByTokenId = newRefreshTokenId;
 
-        var newAccessToken = GenerateToken(user);
+        var newAccessToken = GenerateToken(user, targetOrgId, effectiveRole, permissions);
         var newExpiry = DateTime.UtcNow.Add(AccessTokenLifetime);
 
         await _db.SaveChangesAsync(ct);
 
-        return new RefreshTokenResponse(newAccessToken, newRefreshToken, newExpiry);
+        return new RefreshTokenResponse(newAccessToken, newRefreshToken, newExpiry, targetOrgId);
     }
 
     public async Task RevokeRefreshTokenAsync(string refreshToken, CancellationToken ct = default)
@@ -182,13 +352,14 @@ public class AuthService : IAuthService
     // else it's doing in the same unit of work (e.g. revoking the token being rotated out).
     // BaseEntity.Id is generated client-side at construction, so the Id is known immediately
     // without a round-trip to the database.
-    private (string RawToken, Guid TokenId) IssueRefreshToken(Guid userId)
+    private (string RawToken, Guid TokenId) IssueRefreshToken(Guid userId, Guid activeOrganizationId)
     {
         var rawToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
 
         var entity = new RefreshToken
         {
             UserId = userId,
+            ActiveOrganizationId = activeOrganizationId == Guid.Empty ? null : activeOrganizationId,
             TokenHash = HashToken(rawToken),
             ExpiresAt = DateTime.UtcNow.Add(RefreshTokenLifetime)
         };
@@ -205,6 +376,11 @@ public class AuthService : IAuthService
 
     public string GenerateToken(AdminUser user)
     {
+        return GenerateToken(user, TenantConstants.DefaultOrganizationId, user.Role, user.GetEffectivePermissions());
+    }
+
+    public string GenerateToken(AdminUser user, Guid organizationId, AdminRole role, IReadOnlyList<string> permissions)
+    {
         var jwtKey = _config["Jwt:Key"] ?? throw new InvalidOperationException("JWT Key not configured");
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
@@ -214,11 +390,17 @@ public class AuthService : IAuthService
             new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new Claim(ClaimTypes.Email, user.Email),
             new Claim(ClaimTypes.Name, user.Name),
-            new Claim(ClaimTypes.Role, user.Role.ToString()),
-            new Claim("role", user.Role.ToString()) // extra for easy frontend reading
+            new Claim(ClaimTypes.Role, role.ToString()),
+            new Claim("role", role.ToString()), // extra for easy frontend reading
+            new Claim("org_id", organizationId.ToString()),
+            new Claim("pv", user.PermissionVersion.ToString())
         };
 
-        var permissions = user.GetEffectivePermissions();
+        if (user.IsPlatformSuperAdmin)
+        {
+            claims.Add(new Claim("is_platform_admin", "true"));
+        }
+
         foreach (var permission in permissions)
         {
             claims.Add(new Claim("permission", permission));

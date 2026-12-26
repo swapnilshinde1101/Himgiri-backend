@@ -103,6 +103,20 @@ public class StaffService : IStaffService
 
         _db.AdminUsers.Add(newUser);
 
+        if (_db.CurrentOrganizationId != Guid.Empty)
+        {
+            _db.UserOrganizationRoles.Add(new UserOrganizationRole
+            {
+                UserId = newUser.Id,
+                OrganizationId = _db.CurrentOrganizationId,
+                Role = request.Role,
+                CustomPermissions = customPerms,
+                IsPrimaryAdmin = false,
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow
+            });
+        }
+
         try
         {
             await _db.SaveChangesAsync(ct);
