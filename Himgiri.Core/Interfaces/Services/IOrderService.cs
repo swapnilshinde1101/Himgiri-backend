@@ -29,10 +29,3 @@ public interface IOrderService
     string GenerateOrderAccessToken(Guid orderId);
     bool VerifyOrderAccessToken(Guid orderId, string token);
 }
-
-// Support DTO records needed for requests:
-public record OrderStatusDto(Himgiri.Core.Enums.OrderStatus ToStatus, string? Note);
-public record BulkOrderStatusRequest(List<Guid> OrderIds, Himgiri.Core.Enums.OrderStatus ToStatus, string? Note);
-public record BulkOrderStatusResultDto(int UpdatedCount, int SkippedCount, List<string> UpdatedInvoices, List<string> SkippedReasons);
-public record AddOrderNoteRequest(string Note);
-public record ProcessRefundRequest(string Reason);

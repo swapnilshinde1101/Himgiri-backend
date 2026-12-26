@@ -223,11 +223,12 @@ public class NotificationServiceTests : IDisposable
     [Fact]
     public async Task EmailSettingsController_GetSettings_ReturnsDefaultOrExistingConfig()
     {
-        var controller = new EmailSettingsController(_db, _emailService, _dataProtectionProvider);
+        var controller = new EmailSettingsController(new EmailSettingsService(_db, _emailService, _dataProtectionProvider));
 
         var result = await controller.GetSettings(default);
 
-        var okResult = Assert.IsType<OkObjectResult>(result);
+        var okResult = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(200, okResult.StatusCode);
         var jsonModel = Assert.IsType<JsonModel<EmailSettingsDto>>(okResult.Value);
         Assert.NotNull(jsonModel.Data);
         Assert.Equal("smtp.gmail.com", jsonModel.Data.SmtpHost);
@@ -237,7 +238,7 @@ public class NotificationServiceTests : IDisposable
     [Fact]
     public async Task EmailSettingsController_UpdateSettings_UpdatesDbSuccessfully()
     {
-        var controller = new EmailSettingsController(_db, _emailService, _dataProtectionProvider);
+        var controller = new EmailSettingsController(new EmailSettingsService(_db, _emailService, _dataProtectionProvider));
 
         var request = new UpdateEmailSettingsRequest(
             SmtpHost: "smtp.sendgrid.net",
@@ -251,7 +252,8 @@ public class NotificationServiceTests : IDisposable
 
         var result = await controller.UpdateSettings(request, default);
 
-        var okResult = Assert.IsType<OkObjectResult>(result);
+        var okResult = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(200, okResult.StatusCode);
         var jsonModel = Assert.IsType<JsonModel<EmailSettingsDto>>(okResult.Value);
         Assert.NotNull(jsonModel.Data);
         Assert.Equal("smtp.sendgrid.net", jsonModel.Data.SmtpHost);
@@ -263,12 +265,13 @@ public class NotificationServiceTests : IDisposable
     [Fact]
     public async Task EmailSettingsController_TestConnection_RejectsInvalidEmail()
     {
-        var controller = new EmailSettingsController(_db, _emailService, _dataProtectionProvider);
+        var controller = new EmailSettingsController(new EmailSettingsService(_db, _emailService, _dataProtectionProvider));
 
         var request = new TestEmailRequest("invalid-email-format");
         var result = await controller.TestConnection(request, default);
 
-        var badRequest = Assert.IsType<BadRequestObjectResult>(result);
+        var badRequest = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(400, badRequest.StatusCode);
         var jsonModel = Assert.IsType<JsonModel<object>>(badRequest.Value);
         Assert.Contains("valid recipient email", jsonModel.Message);
     }
@@ -296,7 +299,7 @@ public class NotificationServiceTests : IDisposable
     [Fact]
     public async Task SendEmailAsync_ConfiguredWithPrivateHost_IsBlockedAndReturnsFalse()
     {
-        var controller = new EmailSettingsController(_db, _emailService, _dataProtectionProvider);
+        var controller = new EmailSettingsController(new EmailSettingsService(_db, _emailService, _dataProtectionProvider));
         await controller.UpdateSettings(new UpdateEmailSettingsRequest(
             SmtpHost: "10.0.0.9",
             SmtpPort: 587,
@@ -315,7 +318,7 @@ public class NotificationServiceTests : IDisposable
     [Fact]
     public async Task EmailSettingsController_UpdateSettings_EncryptsPasswordAtRest()
     {
-        var controller = new EmailSettingsController(_db, _emailService, _dataProtectionProvider);
+        var controller = new EmailSettingsController(new EmailSettingsService(_db, _emailService, _dataProtectionProvider));
 
         var request = new UpdateEmailSettingsRequest(
             SmtpHost: "smtp.sendgrid.net",

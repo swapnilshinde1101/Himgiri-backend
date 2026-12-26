@@ -1,0 +1,104 @@
+using Himgiri.Core.DTOs;
+using Himgiri.Core.Entities;
+using Himgiri.Core.Interfaces.Services;
+using Himgiri.Core.Models;
+using Himgiri.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace Himgiri.Infrastructure.Services;
+
+public sealed class VendorSettingsService : IVendorSettingsService
+{
+    private readonly HimgiriDbContext _db;
+
+    public VendorSettingsService(HimgiriDbContext db)
+    {
+        _db = db;
+    }
+
+    public async Task<JsonModel<VendorSettingsDto>> GetSettingsAsync(CancellationToken ct = default)
+    {
+        if (_db.CurrentOrganizationId == Guid.Empty)
+            return JsonModel<VendorSettingsDto>.Error("Active organization context is required.");
+
+        var settings = await _db.VendorSettings
+            .Include(s => s.State)
+            .FirstOrDefaultAsync(ct);
+
+        if (settings == null)
+            return JsonModel<VendorSettingsDto>.Error("Vendor settings not initialized.", 404);
+
+        var dto = new VendorSettingsDto(
+            settings.Id,
+            settings.CompanyName,
+            settings.Gstin,
+            settings.Address,
+            settings.ContactEmail,
+            settings.ContactPhone,
+            settings.InvoicePrefix,
+            settings.LastInvoiceNumber,
+            settings.StateId,
+            settings.State?.StateName,
+            settings.DefaultLowStockThreshold
+        );
+
+        return JsonModel<VendorSettingsDto>.Success(dto);
+    }
+
+    public async Task<JsonModel<bool>> UpdateSettingsAsync(UpdateVendorSettingsRequest request, CancellationToken ct = default)
+    {
+        if (_db.CurrentOrganizationId == Guid.Empty)
+            return JsonModel<bool>.Error("Active organization context is required.");
+
+        if (request == null)
+            return JsonModel<bool>.Error("Invalid request body.");
+
+        var settings = await _db.VendorSettings.FirstOrDefaultAsync(ct);
+        if (settings == null)
+            return JsonModel<bool>.Error("Vendor settings not found.", 404);
+
+        State? targetState = null;
+        if (request.StateId.HasValue && request.StateId.Value != Guid.Empty)
+        {
+            targetState = await _db.States.FirstOrDefaultAsync(s => s.Id == request.StateId.Value, ct);
+            if (targetState == null)
+                return JsonModel<bool>.Error("Selected state does not exist in system jurisdictions.");
+
+            if (!targetState.IsActive)
+                return JsonModel<bool>.Error("Selected state is inactive.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.Gstin))
+        {
+            var cleanedGstin = request.Gstin.Trim().ToUpperInvariant();
+            bool isPlaceholder = cleanedGstin.Contains("PENDING") || cleanedGstin.Contains("GSTIN_");
+            if (!isPlaceholder)
+            {
+                if (cleanedGstin.Length != 15)
+                    return JsonModel<bool>.Error("GSTIN must be exactly 15 characters.");
+
+                if (targetState != null && cleanedGstin[..2] != targetState.GstStateCode)
+                    return JsonModel<bool>.Error($"GSTIN first two digits must match the selected state's GST prefix code '{targetState.GstStateCode}'.");
+            }
+            settings.Gstin = cleanedGstin;
+        }
+        else
+        {
+            settings.Gstin = string.Empty;
+        }
+
+        settings.CompanyName = request.CompanyName?.Trim() ?? string.Empty;
+        settings.Address = request.Address?.Trim() ?? string.Empty;
+        settings.ContactEmail = request.ContactEmail?.Trim() ?? string.Empty;
+        settings.ContactPhone = request.ContactPhone?.Trim() ?? string.Empty;
+        settings.InvoicePrefix = request.InvoicePrefix?.Trim() ?? "HG";
+        settings.StateId = request.StateId;
+        settings.DefaultLowStockThreshold = request.DefaultLowStockThreshold;
+        settings.UpdatedAt = DateTime.UtcNow;
+
+        _db.VendorSettings.Update(settings);
+        await _db.SaveChangesAsync(ct);
+
+        return JsonModel<bool>.Success(true, "Vendor settings updated successfully.");
+    }
+}

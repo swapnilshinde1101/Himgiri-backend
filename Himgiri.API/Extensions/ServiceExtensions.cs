@@ -181,6 +181,9 @@ public static class ServiceExtensions
         services.AddScoped<ITenantOnboardingService, TenantOnboardingService>();
         services.AddScoped<ITenantSettingsService, TenantSettingsService>();
         services.AddScoped<IPlatformTenantService, PlatformTenantService>();
+        services.AddScoped<IEmailSettingsService, EmailSettingsService>();
+        services.AddScoped<IVendorSettingsService, VendorSettingsService>();
+        services.AddScoped<IPaymentService, PaymentService>();
 
         // Register Jodo HTTP client and Payment Gateway
         services.AddHttpClient<IPaymentGateway, JodoGatewayService>();

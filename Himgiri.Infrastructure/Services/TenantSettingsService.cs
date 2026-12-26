@@ -236,14 +236,14 @@ public sealed class TenantSettingsService : ITenantSettingsService
         return JsonModel<WhatsAppSettingsDto>.Success(MapWhatsApp(cfg), "WhatsApp settings saved successfully.");
     }
 
-    private Task<string> GetActiveOrgSlugAsync(CancellationToken ct)
+    private async Task<string> GetActiveOrgSlugAsync(CancellationToken ct)
     {
-        return _db.Organizations
+        var slug = await _db.Organizations
             .AsNoTracking()
             .Where(o => o.Id == _db.CurrentOrganizationId)
             .Select(o => o.Slug)
-            .FirstOrDefaultAsync(ct)
-            .ContinueWith(t => t.Result ?? string.Empty, ct);
+            .FirstOrDefaultAsync(ct);
+        return slug ?? string.Empty;
     }
 
     private static BrandingSettingsDto MapBranding(OrganizationBranding b) => new(
