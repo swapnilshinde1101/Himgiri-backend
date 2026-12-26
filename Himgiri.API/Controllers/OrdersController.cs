@@ -210,16 +210,22 @@ public class OrdersController : BaseController
         Guid id,
         [FromQuery] string? type,
         [FromServices] IOrderNotificationService notificationService,
+        [FromServices] ITenantContext tenantContext,
         CancellationToken ct)
     {
+        if (tenantContext.OrganizationId == Guid.Empty)
+        {
+            return BadRequest(JsonModel<bool>.Error("Active organization context is required."));
+        }
+
         if (type?.ToLowerInvariant() == "dispatch")
         {
-            var res = await notificationService.SendOrderDispatchedAsync(id, ct);
+            var res = await notificationService.SendOrderDispatchedAsync(id, tenantContext.OrganizationId, ct);
             return StatusCode(res.StatusCode, res);
         }
         else
         {
-            var res = await notificationService.SendOrderConfirmationAsync(id, ct);
+            var res = await notificationService.SendOrderConfirmationAsync(id, tenantContext.OrganizationId, ct);
             return StatusCode(res.StatusCode, res);
         }
     }

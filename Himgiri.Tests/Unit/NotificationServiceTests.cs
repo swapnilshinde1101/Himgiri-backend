@@ -21,6 +21,7 @@ namespace Himgiri.Tests.Unit;
 public class NotificationServiceTests : IDisposable
 {
     private readonly SqliteConnection _connection;
+    private readonly TenantContext _tenantContext;
     private readonly HimgiriDbContext _db;
     private readonly IConfiguration _config;
     private readonly IDataProtectionProvider _dataProtectionProvider;
@@ -33,8 +34,17 @@ public class NotificationServiceTests : IDisposable
     public NotificationServiceTests()
     {
         _connection = SqliteDbContextFactory.CreateOpenConnection();
-        _db = SqliteDbContextFactory.CreateContext(_connection);
+        _tenantContext = new TenantContext();
+        _tenantContext.BeginScope(Himgiri.Core.Constants.TenantConstants.DefaultOrganizationId, Himgiri.Core.Constants.TenantConstants.DefaultOrganizationSlug);
+        _db = SqliteDbContextFactory.CreateContext(_connection, _tenantContext);
         _db.Database.EnsureCreated();
+
+        var seededWa = System.Linq.Enumerable.FirstOrDefault(_db.OrganizationWhatsAppConfigs);
+        if (seededWa != null)
+        {
+            seededWa.IsEnabled = true;
+            _db.SaveChanges();
+        }
 
         var inMemorySettings = new Dictionary<string, string?>
         {
@@ -57,7 +67,7 @@ public class NotificationServiceTests : IDisposable
 
         _dataProtectionProvider = new EphemeralDataProtectionProvider();
         _emailService = new EmailService(_db, _config, NullLogger<EmailService>.Instance, _dataProtectionProvider);
-        _whatsAppService = new WhatsAppService(_config, NullLogger<WhatsAppService>.Instance);
+        _whatsAppService = new WhatsAppService(_config, NullLogger<WhatsAppService>.Instance, null, _db, _dataProtectionProvider);
         _invoiceService = new InvoiceService(_db);
 
         _orderService = new OrderService(
@@ -78,6 +88,7 @@ public class NotificationServiceTests : IDisposable
             _whatsAppService,
             _invoiceService,
             _orderService,
+            _tenantContext,
             _config,
             NullLogger<OrderNotificationService>.Instance);
     }
@@ -168,7 +179,7 @@ public class NotificationServiceTests : IDisposable
     [Fact]
     public async Task SendOrderConfirmationAsync_OrderNotFound_Returns404()
     {
-        var result = await _notificationService.SendOrderConfirmationAsync(Guid.NewGuid());
+        var result = await _notificationService.SendOrderConfirmationAsync(Guid.NewGuid(), _db.CurrentOrganizationId);
         Assert.Equal(404, result.StatusCode);
     }
 
@@ -177,7 +188,7 @@ public class NotificationServiceTests : IDisposable
     {
         var order = await CreateTestOrderAsync();
 
-        var result = await _notificationService.SendOrderConfirmationAsync(order.Id);
+        var result = await _notificationService.SendOrderConfirmationAsync(order.Id, order.OrganizationId);
 
         Assert.Equal(200, result.StatusCode);
         Assert.True(result.Data);
@@ -196,7 +207,7 @@ public class NotificationServiceTests : IDisposable
     {
         var order = await CreateTestOrderAsync();
 
-        var result = await _notificationService.SendOrderDispatchedAsync(order.Id);
+        var result = await _notificationService.SendOrderDispatchedAsync(order.Id, order.OrganizationId);
 
         Assert.Equal(200, result.StatusCode);
         Assert.True(result.Data);

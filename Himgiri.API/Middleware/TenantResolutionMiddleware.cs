@@ -143,8 +143,12 @@ public sealed class TenantResolutionMiddleware
             return;
         }
 
-        // 2. Anonymous storefront path: verified custom domain -> subdomain -> X-Tenant-Slug header
+        // 2. Anonymous storefront path: verified custom domain -> subdomain -> X-Tenant-Slug header -> ?org= query fallback (for emailed direct links)
         var slugHeader = context.Request.Headers["X-Tenant-Slug"].FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(slugHeader))
+        {
+            slugHeader = context.Request.Query["org"].FirstOrDefault();
+        }
         ResolvedTenantInfo? storefrontTenant = await resolver.ResolveByHostAsync(context.Request.Host.Value ?? string.Empty, context.RequestAborted);
 
         if (storefrontTenant is null && !string.IsNullOrWhiteSpace(slugHeader))

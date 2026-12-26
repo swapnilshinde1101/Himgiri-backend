@@ -55,12 +55,34 @@ public class EmailService : IEmailService
             _logger.LogWarning(ex, "Could not load email configuration from database, falling back to appsettings.");
         }
 
-        // 2. Fallback to appsettings.json
+        // 2. Fallback to appsettings.json ONLY for the legacy default tenant (or when explicitly opted in)
+        // so Tenant B never sends emails through Tenant #1's SMTP credentials or sender identity.
+        var allowPlatformFallback = _db.CurrentOrganizationId == Himgiri.Core.Constants.TenantConstants.DefaultOrganizationId
+                                    || bool.TryParse(_config["Email:AllowPlatformFallback"], out var fb) && fb;
+
+        var branding = _db.CurrentOrganizationId != Guid.Empty
+            ? await _db.OrganizationBrandings.AsNoTracking().FirstOrDefaultAsync(b => !b.IsDeleted, ct)
+            : null;
+
+        if (!allowPlatformFallback)
+        {
+            return (
+                string.Empty,
+                587,
+                null,
+                branding?.SupportEmail ?? string.Empty,
+                branding?.StorefrontTitle ?? "School Store",
+                string.Empty,
+                true,
+                false
+            );
+        }
+
         var host = _config["Email:SmtpHost"] ?? "smtp.gmail.com";
         var portStr = _config["Email:SmtpPort"];
         var username = _config["Email:SmtpUsername"];
-        var senderEmail = _config["Email:SenderEmail"] ?? "noreply@himgirigoods.com";
-        var senderName = _config["Email:SenderName"] ?? "Himgiri Goods & Uniforms";
+        var senderEmail = _config["Email:SenderEmail"] ?? branding?.SupportEmail ?? string.Empty;
+        var senderName = _config["Email:SenderName"] ?? branding?.StorefrontTitle ?? "School Store";
         var password = _config["Email:Password"] ?? string.Empty;
         var enableSsl = !bool.TryParse(_config["Email:EnableSsl"], out var ssl) || ssl;
         var port = int.TryParse(portStr, out var p) ? p : 587;
@@ -298,7 +320,7 @@ public class EmailService : IEmailService
             using var message = new MailMessage();
             message.From = new MailAddress(finalSenderEmail, finalSenderName);
             message.To.Add(new MailAddress(toEmail));
-            message.Subject = "Himgiri Goods - SMTP Test Email";
+            message.Subject = $"{finalSenderName} - SMTP Test Email";
             message.Body = $@"
 <!DOCTYPE html>
 <html>
@@ -327,7 +349,7 @@ public class EmailService : IEmailService
       <strong>Timestamp:</strong> {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC
     </div>
     <p>No further action is required.</p>
-    <div class='footer'>Himgiri Goods & Uniforms &bull; System Notification</div>
+    <div class='footer'>{WebUtility.HtmlEncode(finalSenderName)} &bull; System Notification</div>
   </div>
 </body>
 </html>";

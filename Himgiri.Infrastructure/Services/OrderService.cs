@@ -575,7 +575,8 @@ public class OrderService : IOrderService
         {
             try
             {
-                _backgroundJobClient?.Enqueue<IOrderNotificationService>(s => s.SendOrderDispatchedAsync(order.Id, CancellationToken.None));
+                var orderOrgId = order.OrganizationId;
+                _backgroundJobClient?.Enqueue<IOrderNotificationService>(s => s.SendOrderDispatchedAsync(order.Id, orderOrgId, CancellationToken.None));
             }
             catch (Exception ex)
             {
@@ -586,7 +587,8 @@ public class OrderService : IOrderService
         {
             try
             {
-                _backgroundJobClient?.Enqueue<IOrderNotificationService>(s => s.SendOrderCancelledAsync(order.Id, request.Note ?? "Order Cancelled", CancellationToken.None));
+                var orderOrgId = order.OrganizationId;
+                _backgroundJobClient?.Enqueue<IOrderNotificationService>(s => s.SendOrderCancelledAsync(order.Id, orderOrgId, request.Note ?? "Order Cancelled", CancellationToken.None));
             }
             catch (Exception ex)
             {
@@ -1076,8 +1078,12 @@ public class OrderService : IOrderService
         using var transaction = await _db.Database.BeginTransactionAsync(ct);
         try
         {
-            var orderExists = await _db.Orders.AnyAsync(o => o.Id == orderId && !o.IsDeleted, ct);
-            if (!orderExists)
+            var orderOrgId = await _db.Orders
+                .Where(o => o.Id == orderId && !o.IsDeleted)
+                .Select(o => (Guid?)o.OrganizationId)
+                .FirstOrDefaultAsync(ct);
+
+            if (!orderOrgId.HasValue)
             {
                 await transaction.RollbackAsync(ct);
                 return JsonModel<bool>.Error("Order not found.", 404);
@@ -1131,7 +1137,8 @@ public class OrderService : IOrderService
             // Enqueue automated order confirmation & invoice notification in background
             try
             {
-                _backgroundJobClient?.Enqueue<IOrderNotificationService>(s => s.SendOrderConfirmationAsync(orderId, CancellationToken.None));
+                var targetOrgId = orderOrgId.Value;
+                _backgroundJobClient?.Enqueue<IOrderNotificationService>(s => s.SendOrderConfirmationAsync(orderId, targetOrgId, CancellationToken.None));
             }
             catch (Exception ex)
             {

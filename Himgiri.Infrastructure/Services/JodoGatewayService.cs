@@ -1,9 +1,7 @@
 using Himgiri.Core.Entities;
 using Himgiri.Core.DTOs;
 using Himgiri.Core.Interfaces.Services;
-using Microsoft.Extensions.Configuration;
 using System;
-using System.Collections.Generic;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -17,12 +15,17 @@ namespace Himgiri.Infrastructure.Services;
 public class JodoGatewayService : IPaymentGateway
 {
     private readonly HttpClient _http;
-    private readonly IConfiguration _config;
+    private readonly IPaymentConfigResolver _configResolver;
+    private readonly ITenantContext _tenantContext;
 
-    public JodoGatewayService(HttpClient http, IConfiguration config)
+    public JodoGatewayService(
+        HttpClient http,
+        IPaymentConfigResolver configResolver,
+        ITenantContext tenantContext)
     {
         _http = http;
-        _config = config;
+        _configResolver = configResolver;
+        _tenantContext = tenantContext;
     }
 
     public async Task<InitiatePaymentResponse> CreatePaymentAsync(
@@ -30,8 +33,18 @@ public class JodoGatewayService : IPaymentGateway
         string callbackUrl,
         CancellationToken ct = default)
     {
-        var token = _config["Jodo:ApiKey"];
-        var baseUrl = _config["Jodo:BaseUrl"];
+        var orgId = order.OrganizationId != Guid.Empty ? order.OrganizationId : _tenantContext.OrganizationId;
+        var resolved = await _configResolver.ResolveAsync(orgId, ct);
+
+        if (resolved == null || !resolved.IsEnabled ||
+            string.IsNullOrWhiteSpace(resolved.ApiKey) ||
+            string.IsNullOrWhiteSpace(resolved.BaseUrl))
+        {
+            throw new InvalidOperationException("Payment gateway is not configured or enabled for this organization.");
+        }
+
+        var token = resolved.ApiKey;
+        var baseUrl = resolved.BaseUrl.TrimEnd('/');
 
         var body = new
         {
@@ -72,15 +85,22 @@ public class JodoGatewayService : IPaymentGateway
         );
     }
 
-    public Task<bool> VerifyWebhookSignatureAsync(
+    public async Task<bool> VerifyWebhookSignatureAsync(
         string rawBody,
-        string receivedSignature)
+        string receivedSignature,
+        Guid? organizationId = null,
+        CancellationToken ct = default)
     {
-        var secret = _config["Jodo:WebhookSecret"];
+        var targetOrgId = organizationId ?? _tenantContext.OrganizationId;
+        if (targetOrgId == Guid.Empty)
+            return false;
+
+        var resolved = await _configResolver.ResolveAsync(targetOrgId, ct);
+        var secret = resolved?.WebhookSecret;
 
         if (string.IsNullOrEmpty(secret))
         {
-            return Task.FromResult(false);
+            return false;
         }
 
         using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(secret));
@@ -88,11 +108,9 @@ public class JodoGatewayService : IPaymentGateway
         var expectedSignature = Convert.ToHexString(computedBytes).ToLower();
 
         // MUST use constant-time comparison — prevents timing attacks
-        var result = CryptographicOperations.FixedTimeEquals(
+        return CryptographicOperations.FixedTimeEquals(
             Encoding.UTF8.GetBytes(expectedSignature),
             Encoding.UTF8.GetBytes(receivedSignature ?? string.Empty)
         );
-
-        return Task.FromResult(result);
     }
 }

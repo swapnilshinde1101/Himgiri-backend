@@ -24,6 +24,11 @@ public class VendorSettingsController : BaseController
     [HttpGet]
     public async Task<IActionResult> GetSettings(CancellationToken ct)
     {
+        if (_db.CurrentOrganizationId == Guid.Empty)
+        {
+            return BadRequest(JsonModel<VendorSettingsDto>.Error("Active organization context is required."));
+        }
+
         var settings = await _db.VendorSettings
             .Include(s => s.State)
             .FirstOrDefaultAsync(ct);
@@ -56,6 +61,11 @@ public class VendorSettingsController : BaseController
         if (request == null)
         {
             return BadRequest(JsonModel<bool>.Error("Invalid request body."));
+        }
+
+        if (_db.CurrentOrganizationId == Guid.Empty)
+        {
+            return BadRequest(JsonModel<bool>.Error("Active organization context is required."));
         }
 
         var settings = await _db.VendorSettings.FirstOrDefaultAsync(ct);

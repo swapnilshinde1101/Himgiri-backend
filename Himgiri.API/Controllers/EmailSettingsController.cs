@@ -33,17 +33,27 @@ public class EmailSettingsController : BaseController
     [HttpGet]
     public async Task<IActionResult> GetSettings(CancellationToken ct)
     {
+        if (_db.CurrentOrganizationId == Guid.Empty)
+        {
+            return BadRequest(JsonModel<EmailSettingsDto>.Error("Active organization context is required."));
+        }
+
         var config = await _db.EmailConfigurations.FirstOrDefaultAsync(c => !c.IsDeleted, ct);
 
         if (config == null)
         {
+            var org = await _db.Organizations
+                .Include(o => o.Branding)
+                .AsNoTracking()
+                .FirstOrDefaultAsync(o => o.Id == _db.CurrentOrganizationId && !o.IsDeleted, ct);
+
             config = new EmailConfiguration
             {
                 Id = Guid.NewGuid(),
                 SmtpHost = "smtp.gmail.com",
                 SmtpPort = 587,
-                SenderEmail = "noreply@himgirigoods.com",
-                SenderName = "Himgiri Goods & Uniforms",
+                SenderEmail = org?.Branding?.SupportEmail ?? string.Empty,
+                SenderName = org?.Branding?.StorefrontTitle ?? org?.Name ?? string.Empty,
                 SmtpPassword = string.Empty,
                 EnableSsl = true,
                 IsConfigured = false,
@@ -107,7 +117,7 @@ public class EmailSettingsController : BaseController
         config.SmtpPort = request.SmtpPort;
         config.SmtpUsername = string.IsNullOrWhiteSpace(request.SmtpUsername) ? null : request.SmtpUsername.Trim();
         config.SenderEmail = request.SenderEmail.Trim();
-        config.SenderName = string.IsNullOrWhiteSpace(request.SenderName) ? "Himgiri Goods & Uniforms" : request.SenderName.Trim();
+        config.SenderName = string.IsNullOrWhiteSpace(request.SenderName) ? request.SenderEmail.Trim() : request.SenderName.Trim();
         config.EnableSsl = request.EnableSsl;
         config.IsConfigured = request.IsConfigured;
 
