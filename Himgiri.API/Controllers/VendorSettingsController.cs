@@ -11,7 +11,7 @@ using System.Threading.Tasks;
 
 namespace Himgiri.API.Controllers;
 
-[Authorize(Policy = "AnyAdmin")]
+[Authorize(Policy = "SuperAdmin")]
 public class VendorSettingsController : BaseController
 {
     private readonly HimgiriDbContext _db;

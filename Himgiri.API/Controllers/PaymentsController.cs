@@ -2,12 +2,9 @@ using Himgiri.Core.DTOs;
 using Himgiri.Core.Enums;
 using Himgiri.Core.Interfaces.Services;
 using Himgiri.Core.Models;
-using Himgiri.Infrastructure.Data;
-using Himgiri.Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using System;
 using System.IO;
@@ -19,7 +16,6 @@ using System.Threading.Tasks;
 
 namespace Himgiri.API.Controllers;
 
-[ApiController]
 [Route("api/payments")]
 public class PaymentsController : BaseController
 {
@@ -27,7 +23,6 @@ public class PaymentsController : BaseController
     private readonly IPaymentGateway _paymentGateway;
     private readonly ITenantContext _tenantContext;
     private readonly ITenantResolverService _tenantResolver;
-    private readonly HimgiriDbContext _db;
     private readonly IConfiguration _config;
 
     public PaymentsController(
@@ -35,14 +30,12 @@ public class PaymentsController : BaseController
         IPaymentGateway paymentGateway,
         ITenantContext tenantContext,
         ITenantResolverService tenantResolver,
-        HimgiriDbContext db,
         IConfiguration config)
     {
         _orderService = orderService;
         _paymentGateway = paymentGateway;
         _tenantContext = tenantContext;
         _tenantResolver = tenantResolver;
-        _db = db;
         _config = config;
     }
 
@@ -111,8 +104,8 @@ public class PaymentsController : BaseController
 
     /// <summary>
     /// Legacy webhook route: locates the owning organization strictly by JodoOrderId
-    /// (controlled cross-tenant lookup), enters that tenant's scope, and verifies the
-    /// webhook signature against that tenant's secret before confirming payment.
+    /// (controlled cross-tenant lookup via OrderService), enters that tenant's scope, and
+    /// verifies the webhook signature against that tenant's secret before confirming payment.
     /// </summary>
     [HttpPost("webhook")]
     [AllowAnonymous]
@@ -127,13 +120,7 @@ public class PaymentsController : BaseController
         if (string.IsNullOrWhiteSpace(payload.Payload?.OrderId))
             return Unauthorized(JsonModel<bool>.Error("Invalid webhook signature.", 401));
 
-        var ownerOrgId = await _db.Orders
-            .IgnoreQueryFilters()
-            .AsNoTracking()
-            .Where(o => o.JodoPaymentId == payload.Payload.OrderId && !o.IsDeleted)
-            .Select(o => (Guid?)o.OrganizationId)
-            .FirstOrDefaultAsync(ct);
-
+        var ownerOrgId = await _orderService.ResolveWebhookOwnerOrgIdAsync(payload.Payload.OrderId, ct);
         if (!ownerOrgId.HasValue || ownerOrgId.Value == Guid.Empty)
             return Unauthorized(JsonModel<bool>.Error("Invalid webhook signature.", 401));
 

@@ -193,7 +193,9 @@ public class Milestone3SaasTests : IDisposable
 
         using (ctx.BeginScope(orgId, "secret-school"))
         {
-            var payController = new PaymentSettingsController(db, _config, _dp)
+            var resolver = new TenantResolverService(db, _cache, _config);
+            var settingsSvc = new TenantSettingsService(db, resolver, _dp);
+            var payController = new PaymentSettingsController(settingsSvc, _config)
             {
                 ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
             };
@@ -204,7 +206,8 @@ public class Milestone3SaasTests : IDisposable
                 PaymentMode.TenantOwnGateway, "Jodo", "https://pay.test", "raw-api-key-999", "raw-wh-secret-888", "sub-1", true, true
             ), default);
 
-            var payOk = Assert.IsType<OkObjectResult>(paySave);
+            var payOk = Assert.IsType<ObjectResult>(paySave);
+            Assert.Equal(200, payOk.StatusCode);
             var payDto = Assert.IsType<JsonModel<PaymentSettingsDto>>(payOk.Value).Data!;
             Assert.True(payDto.HasApiKey);
             Assert.True(payDto.HasWebhookSecret);
@@ -215,12 +218,13 @@ public class Milestone3SaasTests : IDisposable
             Assert.NotEqual("raw-wh-secret-888", storedPay.WebhookSecretEncrypted);
             Assert.Equal("raw-api-key-999", _dp.CreateProtector(DataProtectionPurposes.PaymentApiKey).Unprotect(storedPay.ApiKeyEncrypted!));
 
-            var waController = new WhatsAppSettingsController(db, _dp);
+            var waController = new WhatsAppSettingsController(settingsSvc);
             var waSave = await waController.UpdateSettings(new UpdateWhatsAppSettingsRequest(
                 "CloudApi", "https://wa.test/send", "wa-secret-777", "12345", "Secret School", true
             ), default);
 
-            var waOk = Assert.IsType<OkObjectResult>(waSave);
+            var waOk = Assert.IsType<ObjectResult>(waSave);
+            Assert.Equal(200, waOk.StatusCode);
             var waDto = Assert.IsType<JsonModel<WhatsAppSettingsDto>>(waOk.Value).Data!;
             Assert.True(waDto.HasApiKey);
 
@@ -251,14 +255,20 @@ public class Milestone3SaasTests : IDisposable
         }
 
         var resolver = new TenantResolverService(db, _cache, _config);
-        var controller = new PublicTenantsController(resolver, db);
+        var platformSvc = new PlatformTenantService(db, ctx, resolver, new AuthService(db, _config));
+        var controller = new PublicTenantsController(platformSvc)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+        };
 
-        var ok = Assert.IsType<OkObjectResult>(await controller.Resolve(null, "public-academy", default));
+        var ok = Assert.IsType<ObjectResult>(await controller.Resolve(null, "public-academy", default));
+        Assert.Equal(200, ok.StatusCode);
         var data = Assert.IsType<JsonModel<PublicTenantResolveDto>>(ok.Value).Data!;
         Assert.Equal("Public Academy Store", data.Branding.StorefrontTitle);
         Assert.Equal("#112233", data.Branding.PrimaryColor);
 
-        Assert.IsType<NotFoundObjectResult>(await controller.Resolve(null, "does-not-exist", default));
+        var notFound = Assert.IsType<ObjectResult>(await controller.Resolve(null, "does-not-exist", default));
+        Assert.Equal(404, notFound.StatusCode);
     }
 
     [Fact]

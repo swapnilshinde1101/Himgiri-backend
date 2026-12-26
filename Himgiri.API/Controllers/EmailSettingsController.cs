@@ -15,7 +15,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Himgiri.API.Controllers;
 
-[Authorize(Policy = "AnyAdmin")]
+[Authorize(Policy = "SuperAdmin")]
 [Route("api/email-settings")]
 public class EmailSettingsController : BaseController
 {

@@ -1169,6 +1169,19 @@ public class OrderService : IOrderService
             .FirstOrDefaultAsync(o => o.Id == orderId && !o.IsDeleted, ct);
     }
 
+    public async Task<Guid?> ResolveWebhookOwnerOrgIdAsync(string jodoOrderId, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(jodoOrderId))
+            return null;
+
+        return await _db.Orders
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(o => o.JodoPaymentId == jodoOrderId && !o.IsDeleted)
+            .Select(o => (Guid?)o.OrganizationId)
+            .FirstOrDefaultAsync(ct);
+    }
+
     public async Task SaveJodoOrderIdAsync(Guid orderId, string jodoOrderId, CancellationToken ct = default)
     {
         var order = await _db.Orders

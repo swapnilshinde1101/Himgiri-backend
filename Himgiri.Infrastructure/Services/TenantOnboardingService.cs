@@ -11,11 +11,6 @@ using Microsoft.Extensions.Logging;
 
 namespace Himgiri.Infrastructure.Services;
 
-public interface ITenantOnboardingService
-{
-    Task<JsonModel<PlatformTenantDetailDto>> CreateTenantAsync(CreateTenantRequest request, CancellationToken ct = default);
-}
-
 /// <summary>
 /// Atomically provisions a new SaaS tenant with branding, vendor settings, email/payment/WhatsApp
 /// configs, default categories (including SystemCode = "DELIVERY"), and initial SuperAdmin membership.

@@ -8,25 +8,6 @@ using Microsoft.Extensions.Configuration;
 
 namespace Himgiri.Infrastructure.Services;
 
-public record ResolvedTenantInfo(
-    Guid Id,
-    string Name,
-    string Slug,
-    OrganizationStatus Status,
-    bool IsActive,
-    string? CustomDomain,
-    bool IsCustomDomainVerified
-);
-
-public interface ITenantResolverService
-{
-    Task<ResolvedTenantInfo?> ResolveByIdAsync(Guid organizationId, CancellationToken ct = default);
-    Task<ResolvedTenantInfo?> ResolveBySlugAsync(string slug, CancellationToken ct = default);
-    Task<ResolvedTenantInfo?> ResolveByHostAsync(string host, CancellationToken ct = default);
-    Task<bool> IsVerifiedCustomDomainAsync(string host, CancellationToken ct = default);
-    void Invalidate(Guid organizationId, string? slug = null, string? customDomain = null);
-}
-
 /// <summary>
 /// Resolves tenants by verified custom domain, subdomain, slug, or ID with short-lived
 /// caching. Supports both path-slug (/s/:slug) and subdomain ({slug}.domain.com) storefronts.
