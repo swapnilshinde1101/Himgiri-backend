@@ -10,6 +10,7 @@ using Himgiri.Core.Interfaces.Services;
 using Himgiri.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 
 namespace Himgiri.Infrastructure.Services;
@@ -18,6 +19,7 @@ public class AuthService : IAuthService
 {
     private readonly HimgiriDbContext _db;
     private readonly IConfiguration _config;
+    private readonly ILogger<AuthService>? _logger;
 
     // Short-lived access token: even a stolen token is only useful for a few minutes,
     // and a deactivated account is locked out of getting a new one on the very next
@@ -25,10 +27,11 @@ public class AuthService : IAuthService
     private static readonly TimeSpan AccessTokenLifetime = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan RefreshTokenLifetime = TimeSpan.FromDays(7);
 
-    public AuthService(HimgiriDbContext db, IConfiguration config)
+    public AuthService(HimgiriDbContext db, IConfiguration config, ILogger<AuthService>? logger = null)
     {
         _db = db;
         _config = config;
+        _logger = logger;
     }
 
     // Dummy hash used to equalize execution time when an email does not exist (prevents timing attacks)
@@ -135,7 +138,7 @@ public class AuthService : IAuthService
             orgSummaries);
     }
 
-    public async Task<LoginResponse?> SwitchOrganizationAsync(Guid userId, Guid targetOrganizationId, CancellationToken ct = default)
+    public async Task<LoginResponse?> SwitchOrganizationAsync(Guid userId, Guid targetOrganizationId, CancellationToken ct = default, Guid? impersonatedByUserId = null)
     {
         if (userId == Guid.Empty || targetOrganizationId == Guid.Empty)
             return null;
@@ -189,10 +192,17 @@ public class AuthService : IAuthService
             .ToListAsync(ct);
 
         var expiry = DateTime.UtcNow.Add(AccessTokenLifetime);
-        var token = GenerateToken(user, targetOrg.Id, effectiveRole, permissions);
+        var token = GenerateToken(user, targetOrg.Id, effectiveRole, permissions, impersonatedByUserId);
         var (refreshToken, _) = IssueRefreshToken(user.Id, targetOrg.Id);
 
         await _db.SaveChangesAsync(ct);
+
+        if (impersonatedByUserId.HasValue)
+        {
+            _logger?.LogInformation(
+                "[Audit:Impersonation] Platform admin {AdminId} entered organization {OrgId} ({Slug})",
+                impersonatedByUserId.Value, targetOrg.Id, targetOrg.Slug);
+        }
 
         var orgSummaries = allMemberships
             .Select(m => new OrganizationSummaryDto(
@@ -216,7 +226,8 @@ public class AuthService : IAuthService
             targetOrg.Slug,
             targetOrg.Name,
             user.IsPlatformSuperAdmin,
-            orgSummaries);
+            orgSummaries,
+            IsImpersonated: impersonatedByUserId.HasValue);
     }
 
     public async Task<RefreshTokenResponse?> RefreshAsync(string refreshToken, CancellationToken ct = default)
@@ -380,7 +391,7 @@ public class AuthService : IAuthService
         return GenerateToken(user, TenantConstants.DefaultOrganizationId, user.Role, user.GetEffectivePermissions());
     }
 
-    public string GenerateToken(AdminUser user, Guid organizationId, AdminRole role, IReadOnlyList<string> permissions)
+    public string GenerateToken(AdminUser user, Guid organizationId, AdminRole role, IReadOnlyList<string> permissions, Guid? impersonatedByUserId = null)
     {
         var jwtKey = _config["Jwt:Key"] ?? throw new InvalidOperationException("JWT Key not configured");
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey));
@@ -400,6 +411,11 @@ public class AuthService : IAuthService
         if (user.IsPlatformSuperAdmin)
         {
             claims.Add(new Claim("is_platform_admin", "true"));
+        }
+
+        if (impersonatedByUserId.HasValue)
+        {
+            claims.Add(new Claim("impersonated_by", impersonatedByUserId.Value.ToString()));
         }
 
         foreach (var permission in permissions)

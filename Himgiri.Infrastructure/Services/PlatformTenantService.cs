@@ -193,7 +193,7 @@ public sealed class PlatformTenantService : IPlatformTenantService
     {
         using (_tenantContext.BeginPlatformScope())
         {
-            var response = await _authService.SwitchOrganizationAsync(userId, tenantId, ct);
+            var response = await _authService.SwitchOrganizationAsync(userId, tenantId, ct, impersonatedByUserId: userId);
             if (response == null)
                 return JsonModel<LoginResponse>.Error("Organization not found or inactive.", 404);
 

@@ -28,7 +28,8 @@ public record LoginResponse(
     string? ActiveOrganizationSlug = null,
     string? ActiveOrganizationName = null,
     bool IsPlatformSuperAdmin = false,
-    System.Collections.Generic.IReadOnlyList<OrganizationSummaryDto>? Organizations = null
+    System.Collections.Generic.IReadOnlyList<OrganizationSummaryDto>? Organizations = null,
+    bool IsImpersonated = false
 );
 
 public record RefreshTokenRequest(string RefreshToken);
