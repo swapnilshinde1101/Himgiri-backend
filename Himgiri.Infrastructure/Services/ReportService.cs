@@ -217,17 +217,19 @@ public class ReportService : IReportService
             if (limit <= 0) limit = 50;
             if (limit > 200) limit = 200;
 
-            // Real Staff Directory from AdminUsers
-            var staffMembers = await _db.AdminUsers
-                .Where(u => !u.IsDeleted)
-                .OrderBy(u => u.Name)
-                .Select(u => new StaffUserDto(
-                    u.Id,
-                    u.Name,
-                    u.Email,
-                    u.Role.ToString(),
-                    u.LastLoginAt,
-                    u.IsActive
+            // Real Staff Directory scoped to active organization via UserOrganizationRoles
+            var orgId = _db.CurrentOrganizationId;
+            var staffMembers = await _db.UserOrganizationRoles
+                .Include(m => m.User)
+                .Where(m => m.OrganizationId == orgId && !m.IsDeleted && !m.User.IsDeleted)
+                .OrderBy(m => m.User.Name)
+                .Select(m => new StaffUserDto(
+                    m.User.Id,
+                    m.User.Name,
+                    m.User.Email,
+                    m.Role.ToString(),
+                    m.User.LastLoginAt,
+                    m.IsActive && m.User.IsActive
                 ))
                 .ToListAsync(ct);
 

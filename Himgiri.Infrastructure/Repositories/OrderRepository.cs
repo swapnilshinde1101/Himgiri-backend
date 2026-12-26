@@ -147,8 +147,16 @@ public class OrderRepository : IOrderRepository
 
     public async Task<VendorSettings?> GetVendorSettingsAsync(CancellationToken ct = default)
     {
+        if (_db.CurrentOrganizationId == Guid.Empty && !_db.IsPlatformBypass)
+        {
+            return null;
+        }
+
+        // Raw SQL bypasses EF Core global query filters, so OrganizationId MUST be filtered
+        // explicitly here — otherwise Tenant B's checkout locks and increments Tenant A's
+        // invoice counter and snapshots Tenant A's GSTIN/address onto Tenant B's order.
         return await _db.VendorSettings
-            .FromSqlRaw("SELECT * FROM \"VendorSettings\" LIMIT 1 FOR UPDATE")
+            .FromSqlInterpolated($"SELECT * FROM \"VendorSettings\" WHERE \"OrganizationId\" = {_db.CurrentOrganizationId} AND \"IsDeleted\" = false LIMIT 1 FOR UPDATE")
             .FirstOrDefaultAsync(ct);
     }
 }

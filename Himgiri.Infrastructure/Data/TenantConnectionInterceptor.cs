@@ -6,10 +6,13 @@ using Npgsql;
 namespace Himgiri.Infrastructure.Data;
 
 /// <summary>
-/// Propagates the active tenant into PostgreSQL transaction-local GUCs
-/// (app.current_org_id / app.platform_bypass) so PostgreSQL Row-Level Security
-/// policies enforce isolation as defense-in-depth behind EF Core query filters.
-/// Uses is_local = true so pooled PgBouncer/Supabase connections never leak context.
+/// Propagates the active tenant into PostgreSQL GUCs (app.current_org_id / app.platform_bypass)
+/// so PostgreSQL Row-Level Security policies enforce isolation behind EF Core query filters.
+///
+/// NOTE: On Supabase/PgBouncer **transaction pooling** (port 6543), only transaction-local
+/// set_config(..., true) inside an explicit transaction is guaranteed leak-free across pooled
+/// connections. Before enabling Migration M5 (RLS) on non-transactional autocommit queries,
+/// either use session pooling (port 5432) or wrap request reads in a transaction.
 /// </summary>
 public sealed class TenantConnectionInterceptor : DbTransactionInterceptor
 {

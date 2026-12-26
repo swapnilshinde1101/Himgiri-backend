@@ -305,6 +305,14 @@ public class ReportServiceTests : IDisposable
             LastLoginAt = DateTime.UtcNow
         };
         _db.AdminUsers.Add(user);
+        _db.UserOrganizationRoles.Add(new UserOrganizationRole
+        {
+            UserId = user.Id,
+            OrganizationId = _db.CurrentOrganizationId,
+            Role = AdminRole.SuperAdmin,
+            IsPrimaryAdmin = true,
+            IsActive = true
+        });
 
         var order = new Order
         {

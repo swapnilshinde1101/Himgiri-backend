@@ -357,6 +357,112 @@ public class CrossTenantIsolationTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task StaffService_And_StaffReport_AreStrictlyScopedPerOrganization()
+    {
+        var adminAId = Guid.NewGuid();
+        var adminBId = Guid.NewGuid();
+        var platformCtx = new TenantContext();
+        using (var db = OpenScopedDb(platformCtx))
+        using (platformCtx.BeginPlatformScope())
+        {
+            db.AdminUsers.AddRange(
+                new AdminUser { Id = adminAId, Name = "Admin A", Email = "a@schoola.test", PasswordHash = "x", Role = AdminRole.SuperAdmin, IsActive = true, PermissionVersion = 1 },
+                new AdminUser { Id = adminBId, Name = "Admin B", Email = "b@schoolb.test", PasswordHash = "x", Role = AdminRole.SuperAdmin, IsActive = true, PermissionVersion = 1 }
+            );
+            db.UserOrganizationRoles.AddRange(
+                new UserOrganizationRole { UserId = adminAId, OrganizationId = _tenantAId, Role = AdminRole.SuperAdmin, IsPrimaryAdmin = true, IsActive = true },
+                new UserOrganizationRole { UserId = adminBId, OrganizationId = _tenantBId, Role = AdminRole.SuperAdmin, IsPrimaryAdmin = true, IsActive = true }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        var ctxA = new TenantContext();
+        using (ctxA.BeginScope(_tenantAId, "school-a"))
+        using (var dbA = OpenScopedDb(ctxA))
+        {
+            var staffSvc = new StaffService(dbA);
+            var list = await staffSvc.GetAllStaffAsync();
+            Assert.Single(list.Data!);
+            Assert.Equal(adminAId, list.Data![0].Id);
+
+            // Cross-tenant mutations must all return 404
+            Assert.Equal(404, (await staffSvc.GetStaffByIdAsync(adminBId)).StatusCode);
+            Assert.Equal(404, (await staffSvc.UpdateStaffRoleAsync(adminBId, new UpdateStaffRoleRequest(AdminRole.OrderManager), adminAId)).StatusCode);
+            Assert.Equal(404, (await staffSvc.UpdateStaffStatusAsync(adminBId, new UpdateStaffStatusRequest(false), adminAId)).StatusCode);
+            Assert.Equal(404, (await staffSvc.ResetStaffPasswordAsync(adminBId, new ResetStaffPasswordRequest("NewPass123!"))).StatusCode);
+            Assert.Equal(404, (await staffSvc.DeleteStaffAsync(adminBId, adminAId)).StatusCode);
+
+            // Updating permissions bumps PermissionVersion (pv)
+            await staffSvc.UpdateStaffPermissionsAsync(adminAId, new UpdateStaffPermissionsRequest(new List<string> { Himgiri.Core.Security.Permissions.StaffManage }), adminAId);
+            Assert.Equal(2, (await dbA.AdminUsers.FirstAsync(u => u.Id == adminAId)).PermissionVersion);
+
+            // Staff activity report must NOT leak Tenant B's admin
+            var reportSvc = new ReportService(dbA);
+            var report = await reportSvc.GetStaffActivityReportAsync();
+            Assert.Single(report.Data!.StaffMembers);
+            Assert.Equal("a@schoola.test", report.Data.StaffMembers[0].Email);
+        }
+    }
+
+    [Fact]
+    public async Task GstRateService_SharedStatutorySlab_Returns403OnUpdateAndDelete()
+    {
+        var ctxA = new TenantContext();
+        using (ctxA.BeginScope(_tenantAId, "school-a"))
+        using (var dbA = OpenScopedDb(ctxA))
+        {
+            var shared = await dbA.GstRates.FirstAsync(r => r.OrganizationId == null);
+            var repo = new Himgiri.Infrastructure.Repositories.GstRateRepository(dbA);
+            var uow = new Himgiri.Infrastructure.Data.Transactions.UnitOfWork(
+                dbA,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<Himgiri.Infrastructure.Data.Transactions.UnitOfWork>.Instance);
+            var svc = new GstRateService(repo, uow);
+
+            // Reading shared slab still succeeds (200)
+            Assert.Equal(200, (await svc.GetByIdAsync(shared.Id)).StatusCode);
+
+            var updateDto = new GstRateDto(shared.Id, "Tampered", "4901", "x", 18, 9, 9, 18, 0, DateTime.UtcNow, null, true);
+            Assert.Equal(403, (await svc.UpdateAsync(shared.Id, updateDto)).StatusCode);
+            Assert.Equal(403, (await svc.DeleteAsync(shared.Id)).StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task AuthService_PlatformSuperAdmin_CanLoginWhenOnlyOrgIsSuspended()
+    {
+        var platformCtx = new TenantContext();
+        using (var db = OpenScopedDb(platformCtx))
+        using (platformCtx.BeginPlatformScope())
+        {
+            var userId = Guid.NewGuid();
+            db.AdminUsers.Add(new AdminUser
+            {
+                Id = userId,
+                Name = "Platform Owner",
+                Email = "platform@himgiritest.local",
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword("PlatformPass1!"),
+                Role = AdminRole.SuperAdmin,
+                IsPlatformSuperAdmin = true,
+                IsActive = true
+            });
+            db.UserOrganizationRoles.Add(new UserOrganizationRole
+            {
+                UserId = userId,
+                OrganizationId = _suspendedTenantId,
+                Role = AdminRole.SuperAdmin,
+                IsPrimaryAdmin = true,
+                IsActive = true
+            });
+            await db.SaveChangesAsync();
+
+            var auth = new AuthService(db, _config);
+            var login = await auth.LoginAsync(new LoginRequest("platform@himgiritest.local", "PlatformPass1!"));
+            Assert.NotNull(login);
+            Assert.True(login!.IsPlatformSuperAdmin);
+        }
+    }
+
     public void Dispose()
     {
         _connection.Dispose();

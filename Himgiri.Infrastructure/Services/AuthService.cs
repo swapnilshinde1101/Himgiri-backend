@@ -90,7 +90,8 @@ public class AuthService : IAuthService
             throw new UnauthorizedAccessException("Account is not assigned to any active organization.");
         }
 
-        var activeMembership = memberships.FirstOrDefault(m => m.Organization.Status != OrganizationStatus.Suspended);
+        var activeMembership = memberships.FirstOrDefault(m => m.Organization.Status != OrganizationStatus.Suspended)
+                               ?? (user.IsPlatformSuperAdmin ? memberships.First() : null);
         if (activeMembership is null)
         {
             throw new UnauthorizedAccessException("Your organization account is currently suspended.");
