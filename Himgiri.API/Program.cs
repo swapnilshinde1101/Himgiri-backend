@@ -33,10 +33,10 @@ builder.Services.AddJwtAuth(builder.Configuration);
 builder.Services.AddSwagger();
 builder.Services.AddAppServices(builder.Configuration); // Pass config for Hangfire
 
-// ── Data Protection (used to encrypt secrets stored in the DB, e.g. SMTP password) ──
+// ── Data Protection (persisted in Postgres so encrypted DB secrets survive restarts and multi-instance deploys) ──
 builder.Services.AddDataProtection()
     .SetApplicationName("HimgiriGoods")
-    .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(builder.Environment.ContentRootPath, "App_Data", "keys")));
+    .PersistKeysToDbContext<HimgiriDbContext>();
 
 builder.Services.AddCors(options =>
 {

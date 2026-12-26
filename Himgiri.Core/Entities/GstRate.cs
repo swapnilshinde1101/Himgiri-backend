@@ -7,6 +7,11 @@ namespace Himgiri.Core.Entities;
 /// </summary>
 public class GstRate : BaseEntity
 {
+    // Null = platform-managed shared statutory GST slab (read-only to tenants).
+    // Non-null = tenant-specific custom GST/HSN override.
+    public Guid? OrganizationId { get; set; }
+    public Organization? Organization { get; set; }
+
     public string Name { get; set; } = string.Empty;              // E.g. "GST 18%", "Books Exempt"
     public string HsnCode { get; set; } = string.Empty;           // Note: HsnCode is NOT unique
     public string? Description { get; set; }

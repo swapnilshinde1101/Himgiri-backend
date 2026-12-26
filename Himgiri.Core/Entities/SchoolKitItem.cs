@@ -1,9 +1,12 @@
 using System;
+using Himgiri.Core.Interfaces;
 
 namespace Himgiri.Core.Entities;
 
-public class SchoolKitItem
+public class SchoolKitItem : ITenantEntity
 {
+    public Guid OrganizationId { get; set; }
+
     public Guid SchoolKitId { get; set; }
     public SchoolKit SchoolKit { get; set; } = null!;
 

@@ -57,6 +57,11 @@ namespace Himgiri.Infrastructure.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsPlatformSuperAdmin")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<DateTime?>("LastLoginAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -74,6 +79,11 @@ namespace Himgiri.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<int>("PermissionVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
                     b.Property<int>("Role")
                         .HasColumnType("integer");
 
@@ -85,6 +95,8 @@ namespace Himgiri.Infrastructure.Migrations
                     b.HasIndex("Email")
                         .IsUnique();
 
+                    b.HasIndex("IsPlatformSuperAdmin");
+
                     b.ToTable("AdminUsers");
 
                     b.HasData(
@@ -92,60 +104,70 @@ namespace Himgiri.Infrastructure.Migrations
                         {
                             Id = new Guid("00000000-0000-0000-0001-000000000001"),
                             AccessFailedCount = 0,
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 311, DateTimeKind.Utc).AddTicks(9769),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(7289),
                             Email = "superadmin@himgirigoods.com",
                             IsActive = true,
                             IsDeleted = false,
+                            IsPlatformSuperAdmin = true,
                             Name = "Super Admin",
                             PasswordHash = "$2a$11$j09n7x7i8xRS6NBjXvKVyu//iG1fL.tUuWH9WGZ4mX6RIBnw.ziqa",
+                            PermissionVersion = 1,
                             Role = 0
                         },
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0001-000000000002"),
                             AccessFailedCount = 0,
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 311, DateTimeKind.Utc).AddTicks(9776),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(7295),
                             Email = "pradeep@himgirigoods.com",
                             IsActive = true,
                             IsDeleted = false,
+                            IsPlatformSuperAdmin = false,
                             Name = "Pradeep Jagadale",
                             PasswordHash = "$2a$11$j09n7x7i8xRS6NBjXvKVyu//iG1fL.tUuWH9WGZ4mX6RIBnw.ziqa",
+                            PermissionVersion = 1,
                             Role = 0
                         },
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0001-000000000003"),
                             AccessFailedCount = 0,
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 311, DateTimeKind.Utc).AddTicks(9780),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(7313),
                             Email = "inventory@himgirigoods.com",
                             IsActive = true,
                             IsDeleted = false,
+                            IsPlatformSuperAdmin = false,
                             Name = "Inventory Manager",
                             PasswordHash = "$2a$11$j09n7x7i8xRS6NBjXvKVyu//iG1fL.tUuWH9WGZ4mX6RIBnw.ziqa",
+                            PermissionVersion = 1,
                             Role = 1
                         },
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0001-000000000004"),
                             AccessFailedCount = 0,
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 311, DateTimeKind.Utc).AddTicks(9784),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(7318),
                             Email = "orders1@himgirigoods.com",
                             IsActive = true,
                             IsDeleted = false,
+                            IsPlatformSuperAdmin = false,
                             Name = "Order Manager 1",
                             PasswordHash = "$2a$11$j09n7x7i8xRS6NBjXvKVyu//iG1fL.tUuWH9WGZ4mX6RIBnw.ziqa",
+                            PermissionVersion = 1,
                             Role = 2
                         },
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0001-000000000005"),
                             AccessFailedCount = 0,
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 311, DateTimeKind.Utc).AddTicks(9787),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(7323),
                             Email = "orders2@himgirigoods.com",
                             IsActive = true,
                             IsDeleted = false,
+                            IsPlatformSuperAdmin = false,
                             Name = "Order Manager 2",
                             PasswordHash = "$2a$11$j09n7x7i8xRS6NBjXvKVyu//iG1fL.tUuWH9WGZ4mX6RIBnw.ziqa",
+                            PermissionVersion = 1,
                             Role = 2
                         });
                 });
@@ -181,6 +203,9 @@ namespace Himgiri.Infrastructure.Migrations
                         .HasColumnType("boolean");
 
                     b.Property<Guid?>("ModifiedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("OrganizationId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("Payload")
@@ -221,6 +246,8 @@ namespace Himgiri.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("OrganizationId", "CreatedAt");
+
                     b.ToTable("ApiErrorLogs");
                 });
 
@@ -257,6 +284,9 @@ namespace Himgiri.Infrastructure.Migrations
                     b.Property<Guid?>("ModifiedBy")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("SenderEmail")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -289,6 +319,9 @@ namespace Himgiri.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("OrganizationId")
+                        .IsUnique();
+
                     b.ToTable("EmailConfigurations");
 
                     b.HasData(
@@ -300,6 +333,7 @@ namespace Himgiri.Infrastructure.Migrations
                             IsActive = true,
                             IsConfigured = false,
                             IsDeleted = false,
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
                             SenderEmail = "noreply@himgirigoods.com",
                             SenderName = "Himgiri Goods & Uniforms",
                             SmtpHost = "smtp.gmail.com",
@@ -347,6 +381,9 @@ namespace Himgiri.Infrastructure.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
 
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("ShortName")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -357,40 +394,49 @@ namespace Himgiri.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("OrganizationId", "DisplayOrder");
+
+                    b.HasIndex("OrganizationId", "Name")
+                        .IsUnique()
+                        .HasFilter("\"IsDeleted\" = false");
+
                     b.ToTable("Grades");
 
                     b.HasData(
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0005-000000000001"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 311, DateTimeKind.Utc).AddTicks(9990),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(7927),
                             Description = "Primary Grade 1",
                             DisplayOrder = 1,
                             IsActive = true,
                             IsDeleted = false,
                             Name = "Grade 1",
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
                             ShortName = "G1"
                         },
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0005-000000000002"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 311, DateTimeKind.Utc).AddTicks(9993),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(7931),
                             Description = "Primary Grade 2",
                             DisplayOrder = 2,
                             IsActive = true,
                             IsDeleted = false,
                             Name = "Grade 2",
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
                             ShortName = "G2"
                         },
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0005-000000000003"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 311, DateTimeKind.Utc).AddTicks(9998),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(7937),
                             Description = "Primary Grade 3",
                             DisplayOrder = 3,
                             IsActive = true,
                             IsDeleted = false,
                             Name = "Grade 3",
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
                             ShortName = "G3"
                         });
                 });
@@ -453,6 +499,9 @@ namespace Himgiri.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<Guid?>("OrganizationId")
+                        .HasColumnType("uuid");
+
                     b.Property<decimal>("Rate")
                         .HasPrecision(5, 2)
                         .HasColumnType("numeric(5,2)");
@@ -466,6 +515,8 @@ namespace Himgiri.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("OrganizationId", "IsActive");
+
                     b.ToTable("GstRates");
 
                     b.HasData(
@@ -474,7 +525,7 @@ namespace Himgiri.Infrastructure.Migrations
                             Id = new Guid("00000000-0000-0000-0009-000000000001"),
                             Cess = 0m,
                             Cgst = 0m,
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(55),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(7996),
                             Description = "School Textbooks Exempt from GST",
                             EffectiveFrom = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             HsnCode = "4901",
@@ -490,7 +541,7 @@ namespace Himgiri.Infrastructure.Migrations
                             Id = new Guid("00000000-0000-0000-0009-000000000005"),
                             Cess = 0m,
                             Cgst = 2.5m,
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(62),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8004),
                             Description = "Essential items under 5% GST",
                             EffectiveFrom = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             HsnCode = "3004",
@@ -506,7 +557,7 @@ namespace Himgiri.Infrastructure.Migrations
                             Id = new Guid("00000000-0000-0000-0009-000000000002"),
                             Cess = 0m,
                             Cgst = 6m,
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(66),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8019),
                             Description = "Notebooks and Stationery items under 12% GST",
                             EffectiveFrom = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             HsnCode = "4820",
@@ -522,7 +573,7 @@ namespace Himgiri.Infrastructure.Migrations
                             Id = new Guid("00000000-0000-0000-0009-000000000003"),
                             Cess = 0m,
                             Cgst = 9m,
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(70),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8024),
                             Description = "School Bags and Backpacks under 18% GST",
                             EffectiveFrom = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             HsnCode = "4202",
@@ -538,7 +589,7 @@ namespace Himgiri.Infrastructure.Migrations
                             Id = new Guid("00000000-0000-0000-0009-000000000004"),
                             Cess = 0m,
                             Cgst = 9m,
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(73),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8029),
                             Description = "Logistics and Shipping charges under 18% GST",
                             EffectiveFrom = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             HsnCode = "9965",
@@ -554,7 +605,7 @@ namespace Himgiri.Infrastructure.Migrations
                             Id = new Guid("00000000-0000-0000-0009-000000000006"),
                             Cess = 0m,
                             Cgst = 14m,
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(81),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8040),
                             Description = "Luxury goods and services under 28% GST",
                             EffectiveFrom = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             HsnCode = "8708",
@@ -624,6 +675,9 @@ namespace Himgiri.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
                     b.Property<decimal>("Price")
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
@@ -660,6 +714,10 @@ namespace Himgiri.Infrastructure.Migrations
 
                     b.HasIndex("IsActive");
 
+                    b.HasIndex("OrganizationId", "CategoryId");
+
+                    b.HasIndex("OrganizationId", "IsActive", "IsDeleted");
+
                     b.ToTable("Items");
 
                     b.HasData(
@@ -667,7 +725,7 @@ namespace Himgiri.Infrastructure.Migrations
                         {
                             Id = new Guid("00000000-0000-0000-0004-000000000011"),
                             CategoryId = new Guid("00000000-0000-0000-0006-000000000001"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(503),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8552),
                             Description = "Interactive English Reader for Grade 1",
                             GstRateId = new Guid("00000000-0000-0000-0009-000000000001"),
                             ImageUrl = "https://picsum.photos/200/300?random=11",
@@ -676,6 +734,7 @@ namespace Himgiri.Infrastructure.Migrations
                             IsStockInitialized = true,
                             Mrp = 180m,
                             Name = "Grade 1 English Textbook",
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
                             Price = 180m,
                             PurchasePrice = 120m,
                             StockQty = 150,
@@ -687,7 +746,7 @@ namespace Himgiri.Infrastructure.Migrations
                         {
                             Id = new Guid("00000000-0000-0000-0004-000000000012"),
                             CategoryId = new Guid("00000000-0000-0000-0006-000000000003"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(513),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8566),
                             Description = "Ruled Journal for Grade 1 practice",
                             GstRateId = new Guid("00000000-0000-0000-0009-000000000002"),
                             ImageUrl = "https://picsum.photos/200/300?random=12",
@@ -696,6 +755,7 @@ namespace Himgiri.Infrastructure.Migrations
                             IsStockInitialized = true,
                             Mrp = 45m,
                             Name = "Grade 1 Red Notebook",
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
                             Price = 40m,
                             PurchasePrice = 25m,
                             StockQty = 300,
@@ -707,7 +767,7 @@ namespace Himgiri.Infrastructure.Migrations
                         {
                             Id = new Guid("00000000-0000-0000-0004-000000000013"),
                             CategoryId = new Guid("00000000-0000-0000-0006-000000000002"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(549),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8574),
                             Description = "Stationery box containing pencils, eraser, and ruler",
                             GstRateId = new Guid("00000000-0000-0000-0009-000000000002"),
                             ImageUrl = "https://picsum.photos/200/300?random=13",
@@ -716,6 +776,7 @@ namespace Himgiri.Infrastructure.Migrations
                             IsStockInitialized = true,
                             Mrp = 80m,
                             Name = "Grade 1 Premium Pencil Box",
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
                             Price = 70m,
                             PurchasePrice = 45m,
                             StockQty = 200,
@@ -727,7 +788,7 @@ namespace Himgiri.Infrastructure.Migrations
                         {
                             Id = new Guid("00000000-0000-0000-0004-000000000001"),
                             CategoryId = new Guid("00000000-0000-0000-0006-000000000003"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(557),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8582),
                             Description = "DPS Hinjawadi School Almanac",
                             GstRateId = new Guid("00000000-0000-0000-0009-000000000002"),
                             ImageUrl = "https://picsum.photos/200/300?random=1",
@@ -736,6 +797,7 @@ namespace Himgiri.Infrastructure.Migrations
                             IsStockInitialized = true,
                             Mrp = 180m,
                             Name = "Almanac 2026-27",
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
                             Price = 150m,
                             PurchasePrice = 100m,
                             StockQty = 120,
@@ -747,7 +809,7 @@ namespace Himgiri.Infrastructure.Migrations
                         {
                             Id = new Guid("00000000-0000-0000-0004-000000000002"),
                             CategoryId = new Guid("00000000-0000-0000-0006-000000000002"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(564),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8589),
                             Description = "DPS Hinjawadi Portfolio File",
                             GstRateId = new Guid("00000000-0000-0000-0009-000000000002"),
                             ImageUrl = "https://picsum.photos/200/300?random=2",
@@ -756,6 +818,7 @@ namespace Himgiri.Infrastructure.Migrations
                             IsStockInitialized = true,
                             Mrp = 90m,
                             Name = "Portfolio File",
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
                             Price = 80m,
                             PurchasePrice = 50m,
                             StockQty = 250,
@@ -767,7 +830,7 @@ namespace Himgiri.Infrastructure.Migrations
                         {
                             Id = new Guid("00000000-0000-0000-0004-000000000003"),
                             CategoryId = new Guid("00000000-0000-0000-0006-000000000003"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(569),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8603),
                             Description = "DPS Public Speaking Journal",
                             GstRateId = new Guid("00000000-0000-0000-0009-000000000002"),
                             ImageUrl = "https://picsum.photos/200/300?random=3",
@@ -776,6 +839,7 @@ namespace Himgiri.Infrastructure.Migrations
                             IsStockInitialized = true,
                             Mrp = 140m,
                             Name = "Public Speaking Journal",
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
                             Price = 120m,
                             PurchasePrice = 80m,
                             StockQty = 180,
@@ -787,7 +851,7 @@ namespace Himgiri.Infrastructure.Migrations
                         {
                             Id = new Guid("00000000-0000-0000-0004-000000000004"),
                             CategoryId = new Guid("00000000-0000-0000-0006-000000000001"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(576),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8611),
                             Description = "Marathi Theme Book",
                             GstRateId = new Guid("00000000-0000-0000-0009-000000000001"),
                             ImageUrl = "https://picsum.photos/200/300?random=4",
@@ -796,6 +860,7 @@ namespace Himgiri.Infrastructure.Migrations
                             IsStockInitialized = true,
                             Mrp = 100m,
                             Name = "Majet Shikuya Marathi",
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
                             Price = 90m,
                             PurchasePrice = 60m,
                             StockQty = 90,
@@ -807,7 +872,7 @@ namespace Himgiri.Infrastructure.Migrations
                         {
                             Id = new Guid("00000000-0000-0000-0004-000000000005"),
                             CategoryId = new Guid("00000000-0000-0000-0006-000000000001"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(581),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8618),
                             Description = "Grade 2 Theme Book",
                             GstRateId = new Guid("00000000-0000-0000-0009-000000000001"),
                             ImageUrl = "https://picsum.photos/200/300?random=5",
@@ -816,6 +881,7 @@ namespace Himgiri.Infrastructure.Migrations
                             IsStockInitialized = true,
                             Mrp = 130m,
                             Name = "Theme Book Grade 2",
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
                             Price = 110m,
                             PurchasePrice = 75m,
                             StockQty = 0,
@@ -827,7 +893,7 @@ namespace Himgiri.Infrastructure.Migrations
                         {
                             Id = new Guid("00000000-0000-0000-0004-000000000031"),
                             CategoryId = new Guid("00000000-0000-0000-0006-000000000001"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(586),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8626),
                             Description = "Mathematics textbook for Grade 3",
                             GstRateId = new Guid("00000000-0000-0000-0009-000000000001"),
                             ImageUrl = "https://picsum.photos/200/300?random=31",
@@ -836,6 +902,7 @@ namespace Himgiri.Infrastructure.Migrations
                             IsStockInitialized = true,
                             Mrp = 220m,
                             Name = "Grade 3 Math Magic",
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
                             Price = 220m,
                             PurchasePrice = 150m,
                             StockQty = 140,
@@ -847,7 +914,7 @@ namespace Himgiri.Infrastructure.Migrations
                         {
                             Id = new Guid("00000000-0000-0000-0004-000000000032"),
                             CategoryId = new Guid("00000000-0000-0000-0006-000000000001"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(594),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8639),
                             Description = "Science and environment textbook for Grade 3",
                             GstRateId = new Guid("00000000-0000-0000-0009-000000000001"),
                             ImageUrl = "https://picsum.photos/200/300?random=32",
@@ -856,6 +923,7 @@ namespace Himgiri.Infrastructure.Migrations
                             IsStockInitialized = true,
                             Mrp = 240m,
                             Name = "Grade 3 Science Explorer",
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
                             Price = 240m,
                             PurchasePrice = 160m,
                             StockQty = 130,
@@ -867,7 +935,7 @@ namespace Himgiri.Infrastructure.Migrations
                         {
                             Id = new Guid("00000000-0000-0000-0004-000000000033"),
                             CategoryId = new Guid("00000000-0000-0000-0006-000000000004"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(599),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8647),
                             Description = "Heavy duty school backpack for Grade 3",
                             GstRateId = new Guid("00000000-0000-0000-0009-000000000003"),
                             ImageUrl = "https://picsum.photos/200/300?random=33",
@@ -876,6 +944,7 @@ namespace Himgiri.Infrastructure.Migrations
                             IsStockInitialized = true,
                             Mrp = 750m,
                             Name = "Grade 3 School Bag",
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
                             Price = 650m,
                             PurchasePrice = 450m,
                             StockQty = 80,
@@ -927,6 +996,13 @@ namespace Himgiri.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SystemCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -934,63 +1010,79 @@ namespace Himgiri.Infrastructure.Migrations
 
                     b.HasIndex("DefaultGstRateId");
 
+                    b.HasIndex("OrganizationId", "DisplayOrder");
+
+                    b.HasIndex("OrganizationId", "Name")
+                        .IsUnique()
+                        .HasFilter("\"IsDeleted\" = false");
+
+                    b.HasIndex("OrganizationId", "SystemCode")
+                        .IsUnique()
+                        .HasFilter("\"SystemCode\" IS NOT NULL AND \"IsDeleted\" = false");
+
                     b.ToTable("ItemCategories");
 
                     b.HasData(
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0006-000000000001"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(116),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8083),
                             DefaultGstRateId = new Guid("00000000-0000-0000-0009-000000000001"),
                             Description = "School Textbooks",
                             DisplayOrder = 1,
                             IsActive = true,
                             IsDeleted = false,
-                            Name = "Textbook"
+                            Name = "Textbook",
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001")
                         },
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0006-000000000002"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(120),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8086),
                             DefaultGstRateId = new Guid("00000000-0000-0000-0009-000000000002"),
                             Description = "School Stationery",
                             DisplayOrder = 2,
                             IsActive = true,
                             IsDeleted = false,
-                            Name = "Stationery"
+                            Name = "Stationery",
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001")
                         },
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0006-000000000003"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(121),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8098),
                             DefaultGstRateId = new Guid("00000000-0000-0000-0009-000000000002"),
                             Description = "School Journals",
                             DisplayOrder = 3,
                             IsActive = true,
                             IsDeleted = false,
-                            Name = "Journal"
+                            Name = "Journal",
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001")
                         },
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0006-000000000004"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(122),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8099),
                             DefaultGstRateId = new Guid("00000000-0000-0000-0009-000000000003"),
                             Description = "School Bags",
                             DisplayOrder = 4,
                             IsActive = true,
                             IsDeleted = false,
-                            Name = "Bag"
+                            Name = "Bag",
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001")
                         },
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0006-000000000005"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(123),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8101),
                             DefaultGstRateId = new Guid("00000000-0000-0000-0009-000000000004"),
                             Description = "Delivery Charges",
                             DisplayOrder = 5,
                             IsActive = true,
                             IsDeleted = false,
-                            Name = "Delivery Fee"
+                            Name = "Delivery Fee",
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
+                            SystemCode = "DELIVERY"
                         });
                 });
 
@@ -1002,9 +1094,14 @@ namespace Himgiri.Infrastructure.Migrations
                     b.Property<Guid>("GradeId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("ItemId", "GradeId");
 
                     b.HasIndex("GradeId");
+
+                    b.HasIndex("OrganizationId", "GradeId");
 
                     b.ToTable("ItemGrades");
 
@@ -1012,57 +1109,68 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             ItemId = new Guid("00000000-0000-0000-0004-000000000011"),
-                            GradeId = new Guid("00000000-0000-0000-0005-000000000001")
+                            GradeId = new Guid("00000000-0000-0000-0005-000000000001"),
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001")
                         },
                         new
                         {
                             ItemId = new Guid("00000000-0000-0000-0004-000000000012"),
-                            GradeId = new Guid("00000000-0000-0000-0005-000000000001")
+                            GradeId = new Guid("00000000-0000-0000-0005-000000000001"),
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001")
                         },
                         new
                         {
                             ItemId = new Guid("00000000-0000-0000-0004-000000000013"),
-                            GradeId = new Guid("00000000-0000-0000-0005-000000000001")
+                            GradeId = new Guid("00000000-0000-0000-0005-000000000001"),
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001")
                         },
                         new
                         {
                             ItemId = new Guid("00000000-0000-0000-0004-000000000001"),
-                            GradeId = new Guid("00000000-0000-0000-0005-000000000002")
+                            GradeId = new Guid("00000000-0000-0000-0005-000000000002"),
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001")
                         },
                         new
                         {
                             ItemId = new Guid("00000000-0000-0000-0004-000000000002"),
-                            GradeId = new Guid("00000000-0000-0000-0005-000000000002")
+                            GradeId = new Guid("00000000-0000-0000-0005-000000000002"),
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001")
                         },
                         new
                         {
                             ItemId = new Guid("00000000-0000-0000-0004-000000000003"),
-                            GradeId = new Guid("00000000-0000-0000-0005-000000000002")
+                            GradeId = new Guid("00000000-0000-0000-0005-000000000002"),
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001")
                         },
                         new
                         {
                             ItemId = new Guid("00000000-0000-0000-0004-000000000004"),
-                            GradeId = new Guid("00000000-0000-0000-0005-000000000002")
+                            GradeId = new Guid("00000000-0000-0000-0005-000000000002"),
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001")
                         },
                         new
                         {
                             ItemId = new Guid("00000000-0000-0000-0004-000000000005"),
-                            GradeId = new Guid("00000000-0000-0000-0005-000000000002")
+                            GradeId = new Guid("00000000-0000-0000-0005-000000000002"),
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001")
                         },
                         new
                         {
                             ItemId = new Guid("00000000-0000-0000-0004-000000000031"),
-                            GradeId = new Guid("00000000-0000-0000-0005-000000000003")
+                            GradeId = new Guid("00000000-0000-0000-0005-000000000003"),
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001")
                         },
                         new
                         {
                             ItemId = new Guid("00000000-0000-0000-0004-000000000032"),
-                            GradeId = new Guid("00000000-0000-0000-0005-000000000003")
+                            GradeId = new Guid("00000000-0000-0000-0005-000000000003"),
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001")
                         },
                         new
                         {
                             ItemId = new Guid("00000000-0000-0000-0004-000000000033"),
-                            GradeId = new Guid("00000000-0000-0000-0005-000000000003")
+                            GradeId = new Guid("00000000-0000-0000-0005-000000000003"),
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001")
                         });
                 });
 
@@ -1185,6 +1293,9 @@ namespace Himgiri.Infrastructure.Migrations
                     b.Property<Guid?>("ModifiedBy")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("PaymentStatus")
                         .HasColumnType("integer");
 
@@ -1252,24 +1363,24 @@ namespace Himgiri.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CreatedAt");
-
                     b.HasIndex("CustomerStateId");
 
                     b.HasIndex("GradeId");
 
-                    b.HasIndex("InvoiceNumber")
-                        .IsUnique();
-
-                    b.HasIndex("Mobile");
-
-                    b.HasIndex("PaymentStatus");
-
                     b.HasIndex("SellerStateId");
 
-                    b.HasIndex("Status");
+                    b.HasIndex("OrganizationId", "CreatedAt");
 
-                    b.HasIndex("Mobile", "Pincode");
+                    b.HasIndex("OrganizationId", "InvoiceNumber")
+                        .IsUnique();
+
+                    b.HasIndex("OrganizationId", "JodoPaymentId");
+
+                    b.HasIndex("OrganizationId", "PaymentStatus");
+
+                    b.HasIndex("OrganizationId", "Status");
+
+                    b.HasIndex("OrganizationId", "Mobile", "Pincode");
 
                     b.ToTable("Orders");
                 });
@@ -1360,6 +1471,9 @@ namespace Himgiri.Infrastructure.Migrations
                     b.Property<Guid>("OrderId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("Quantity")
                         .HasColumnType("integer");
 
@@ -1386,6 +1500,8 @@ namespace Himgiri.Infrastructure.Migrations
                     b.HasIndex("ItemId");
 
                     b.HasIndex("OrderId");
+
+                    b.HasIndex("OrganizationId", "OrderId");
 
                     b.ToTable("OrderItems");
                 });
@@ -1430,6 +1546,9 @@ namespace Himgiri.Infrastructure.Migrations
                     b.Property<Guid>("OrderId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("ToStatus")
                         .HasColumnType("integer");
 
@@ -1440,7 +1559,367 @@ namespace Himgiri.Infrastructure.Migrations
 
                     b.HasIndex("OrderId");
 
+                    b.HasIndex("OrganizationId", "OrderId");
+
                     b.ToTable("OrderStatusHistories");
+                });
+
+            modelBuilder.Entity("Himgiri.Core.Entities.Organization", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CustomDomain")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DeletedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsCustomDomainVerified")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<int?>("MaxOrdersPerMonth")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("MaxStaffUsers")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("ModifiedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<string>("PlanTier")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasDefaultValue("Standard");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(63)
+                        .HasColumnType("character varying(63)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("TrialEndsAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomDomain")
+                        .IsUnique()
+                        .HasFilter("\"CustomDomain\" IS NOT NULL AND \"IsDeleted\" = false");
+
+                    b.HasIndex("Slug")
+                        .IsUnique()
+                        .HasFilter("\"IsDeleted\" = false");
+
+                    b.ToTable("Organizations");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0010-000000000001"),
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            IsCustomDomainVerified = false,
+                            IsDeleted = false,
+                            Name = "Himgiri Goods Pvt. Ltd",
+                            PlanTier = "Enterprise",
+                            Slug = "himgiri",
+                            Status = 1
+                        });
+                });
+
+            modelBuilder.Entity("Himgiri.Core.Entities.OrganizationBranding", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AccentColor")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DeletedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("FaviconUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("FooterText")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("InvoiceFooterNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("LogoUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid?>("ModifiedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PrimaryColor")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("SecondaryColor")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("StorefrontTitle")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<string>("SupportEmail")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("SupportPhone")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId")
+                        .IsUnique();
+
+                    b.ToTable("OrganizationBrandings");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0011-000000000001"),
+                            AccentColor = "#10B981",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            FooterText = "Himgiri Goods & Uniforms",
+                            InvoiceFooterNote = "Thank you for your business!",
+                            IsActive = true,
+                            IsDeleted = false,
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
+                            PrimaryColor = "#0F172A",
+                            SecondaryColor = "#4F46E5",
+                            StorefrontTitle = "Himgiri Goods & Uniforms",
+                            SupportEmail = "support@himgirigoods.com"
+                        });
+                });
+
+            modelBuilder.Entity("Himgiri.Core.Entities.OrganizationPaymentConfig", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ApiKeyEncrypted")
+                        .HasColumnType("text");
+
+                    b.Property<string>("BaseUrl")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DeletedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsLiveMode")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid?>("ModifiedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("PaymentMode")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasDefaultValue("Jodo");
+
+                    b.Property<string>("SubMerchantId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("WebhookSecretEncrypted")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId")
+                        .IsUnique();
+
+                    b.ToTable("OrganizationPaymentConfigs");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0013-000000000001"),
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsEnabled = true,
+                            IsLiveMode = false,
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
+                            PaymentMode = 0,
+                            Provider = "Jodo"
+                        });
+                });
+
+            modelBuilder.Entity("Himgiri.Core.Entities.OrganizationWhatsAppConfig", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ApiKeyEncrypted")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ApiUrl")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DeletedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid?>("ModifiedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PhoneNumberId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasDefaultValue("Simulated");
+
+                    b.Property<string>("SenderName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId")
+                        .IsUnique();
+
+                    b.ToTable("OrganizationWhatsAppConfigs");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0014-000000000001"),
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsEnabled = false,
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
+                            Provider = "Simulated"
+                        });
                 });
 
             modelBuilder.Entity("Himgiri.Core.Entities.PriceAuditLog", b =>
@@ -1493,6 +1972,9 @@ namespace Himgiri.Infrastructure.Migrations
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
 
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasColumnType("text");
@@ -1503,6 +1985,8 @@ namespace Himgiri.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ItemId");
+
+                    b.HasIndex("OrganizationId", "ItemId");
 
                     b.ToTable("PriceAuditLogs");
                 });
@@ -1541,6 +2025,9 @@ namespace Himgiri.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime>("PurchaseDate")
                         .HasColumnType("timestamp with time zone");
 
@@ -1561,6 +2048,8 @@ namespace Himgiri.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("SupplierId");
+
+                    b.HasIndex("OrganizationId", "SupplierId");
 
                     b.ToTable("PurchaseOrders");
                 });
@@ -1599,6 +2088,9 @@ namespace Himgiri.Infrastructure.Migrations
                     b.Property<Guid?>("ModifiedBy")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("PurchaseOrderId")
                         .HasColumnType("uuid");
 
@@ -1618,6 +2110,8 @@ namespace Himgiri.Infrastructure.Migrations
 
                     b.HasIndex("PurchaseOrderId");
 
+                    b.HasIndex("OrganizationId", "PurchaseOrderId");
+
                     b.ToTable("PurchaseOrderItems");
                 });
 
@@ -1625,6 +2119,9 @@ namespace Himgiri.Infrastructure.Migrations
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ActiveOrganizationId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTime>("CreatedAt")
@@ -1670,10 +2167,12 @@ namespace Himgiri.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ActiveOrganizationId");
+
                     b.HasIndex("TokenHash")
                         .IsUnique();
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("UserId", "ActiveOrganizationId");
 
                     b.ToTable("RefreshTokens");
                 });
@@ -1716,12 +2215,17 @@ namespace Himgiri.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("GradeId", "IsActive")
+                    b.HasIndex("GradeId");
+
+                    b.HasIndex("OrganizationId", "GradeId", "IsActive")
                         .IsUnique()
                         .HasFilter("\"IsActive\" = true AND \"IsDeleted\" = false");
 
@@ -1731,32 +2235,35 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0007-000000000001"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(698),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8929),
                             Description = "Essential textbooks and stationery bundle for Grade 1",
                             GradeId = new Guid("00000000-0000-0000-0005-000000000001"),
                             IsActive = true,
                             IsDeleted = false,
-                            Name = "Grade 1 Standard Kit"
+                            Name = "Grade 1 Standard Kit",
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001")
                         },
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0007-000000000002"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(701),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8933),
                             Description = "Complete academic package including textbooks and journals for Grade 2",
                             GradeId = new Guid("00000000-0000-0000-0005-000000000002"),
                             IsActive = true,
                             IsDeleted = false,
-                            Name = "Grade 2 Premium Kit"
+                            Name = "Grade 2 Premium Kit",
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001")
                         },
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0007-000000000003"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(703),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8936),
                             Description = "All required textbooks and school bag for Grade 3",
                             GradeId = new Guid("00000000-0000-0000-0005-000000000003"),
                             IsActive = true,
                             IsDeleted = false,
-                            Name = "Grade 3 Classic Kit"
+                            Name = "Grade 3 Classic Kit",
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001")
                         });
                 });
 
@@ -1768,12 +2275,17 @@ namespace Himgiri.Infrastructure.Migrations
                     b.Property<Guid>("ItemId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("Quantity")
                         .HasColumnType("integer");
 
                     b.HasKey("SchoolKitId", "ItemId");
 
                     b.HasIndex("ItemId");
+
+                    b.HasIndex("OrganizationId", "SchoolKitId");
 
                     b.ToTable("SchoolKitItems");
 
@@ -1782,66 +2294,77 @@ namespace Himgiri.Infrastructure.Migrations
                         {
                             SchoolKitId = new Guid("00000000-0000-0000-0007-000000000001"),
                             ItemId = new Guid("00000000-0000-0000-0004-000000000011"),
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
                             Quantity = 1
                         },
                         new
                         {
                             SchoolKitId = new Guid("00000000-0000-0000-0007-000000000001"),
                             ItemId = new Guid("00000000-0000-0000-0004-000000000012"),
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
                             Quantity = 3
                         },
                         new
                         {
                             SchoolKitId = new Guid("00000000-0000-0000-0007-000000000001"),
                             ItemId = new Guid("00000000-0000-0000-0004-000000000013"),
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
                             Quantity = 1
                         },
                         new
                         {
                             SchoolKitId = new Guid("00000000-0000-0000-0007-000000000002"),
                             ItemId = new Guid("00000000-0000-0000-0004-000000000001"),
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
                             Quantity = 1
                         },
                         new
                         {
                             SchoolKitId = new Guid("00000000-0000-0000-0007-000000000002"),
                             ItemId = new Guid("00000000-0000-0000-0004-000000000002"),
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
                             Quantity = 2
                         },
                         new
                         {
                             SchoolKitId = new Guid("00000000-0000-0000-0007-000000000002"),
                             ItemId = new Guid("00000000-0000-0000-0004-000000000003"),
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
                             Quantity = 1
                         },
                         new
                         {
                             SchoolKitId = new Guid("00000000-0000-0000-0007-000000000002"),
                             ItemId = new Guid("00000000-0000-0000-0004-000000000004"),
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
                             Quantity = 1
                         },
                         new
                         {
                             SchoolKitId = new Guid("00000000-0000-0000-0007-000000000002"),
                             ItemId = new Guid("00000000-0000-0000-0004-000000000005"),
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
                             Quantity = 1
                         },
                         new
                         {
                             SchoolKitId = new Guid("00000000-0000-0000-0007-000000000003"),
                             ItemId = new Guid("00000000-0000-0000-0004-000000000031"),
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
                             Quantity = 1
                         },
                         new
                         {
                             SchoolKitId = new Guid("00000000-0000-0000-0007-000000000003"),
                             ItemId = new Guid("00000000-0000-0000-0004-000000000032"),
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
                             Quantity = 1
                         },
                         new
                         {
                             SchoolKitId = new Guid("00000000-0000-0000-0007-000000000003"),
                             ItemId = new Guid("00000000-0000-0000-0004-000000000033"),
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
                             Quantity = 1
                         });
                 });
@@ -1902,7 +2425,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000001"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(173),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8181),
                             GstStateCode = "01",
                             IsActive = true,
                             IsDeleted = false,
@@ -1913,7 +2436,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000002"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(178),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8186),
                             GstStateCode = "02",
                             IsActive = true,
                             IsDeleted = false,
@@ -1924,7 +2447,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000003"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(181),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8191),
                             GstStateCode = "03",
                             IsActive = true,
                             IsDeleted = false,
@@ -1935,7 +2458,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000004"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(185),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8195),
                             GstStateCode = "04",
                             IsActive = true,
                             IsDeleted = false,
@@ -1946,7 +2469,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000005"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(188),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8199),
                             GstStateCode = "05",
                             IsActive = true,
                             IsDeleted = false,
@@ -1957,7 +2480,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000006"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(192),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8202),
                             GstStateCode = "06",
                             IsActive = true,
                             IsDeleted = false,
@@ -1968,7 +2491,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000007"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(195),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8213),
                             GstStateCode = "07",
                             IsActive = true,
                             IsDeleted = false,
@@ -1979,7 +2502,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000008"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(202),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8220),
                             GstStateCode = "08",
                             IsActive = true,
                             IsDeleted = false,
@@ -1990,7 +2513,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000009"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(205),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8224),
                             GstStateCode = "09",
                             IsActive = true,
                             IsDeleted = false,
@@ -2001,7 +2524,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000010"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(209),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8228),
                             GstStateCode = "10",
                             IsActive = true,
                             IsDeleted = false,
@@ -2012,7 +2535,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000011"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(262),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8232),
                             GstStateCode = "11",
                             IsActive = true,
                             IsDeleted = false,
@@ -2023,7 +2546,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000012"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(265),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8235),
                             GstStateCode = "12",
                             IsActive = true,
                             IsDeleted = false,
@@ -2034,7 +2557,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000013"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(269),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8239),
                             GstStateCode = "13",
                             IsActive = true,
                             IsDeleted = false,
@@ -2045,7 +2568,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000014"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(272),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8243),
                             GstStateCode = "14",
                             IsActive = true,
                             IsDeleted = false,
@@ -2056,7 +2579,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000015"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(275),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8246),
                             GstStateCode = "15",
                             IsActive = true,
                             IsDeleted = false,
@@ -2067,7 +2590,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000016"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(281),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8253),
                             GstStateCode = "16",
                             IsActive = true,
                             IsDeleted = false,
@@ -2078,7 +2601,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000017"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(285),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8258),
                             GstStateCode = "17",
                             IsActive = true,
                             IsDeleted = false,
@@ -2089,7 +2612,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000018"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(288),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8262),
                             GstStateCode = "18",
                             IsActive = true,
                             IsDeleted = false,
@@ -2100,7 +2623,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000019"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(291),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8266),
                             GstStateCode = "19",
                             IsActive = true,
                             IsDeleted = false,
@@ -2111,7 +2634,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000020"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(295),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8270),
                             GstStateCode = "20",
                             IsActive = true,
                             IsDeleted = false,
@@ -2122,7 +2645,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000021"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(298),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8274),
                             GstStateCode = "21",
                             IsActive = true,
                             IsDeleted = false,
@@ -2133,7 +2656,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000022"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(302),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8277),
                             GstStateCode = "22",
                             IsActive = true,
                             IsDeleted = false,
@@ -2144,7 +2667,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000023"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(305),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8281),
                             GstStateCode = "23",
                             IsActive = true,
                             IsDeleted = false,
@@ -2155,7 +2678,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000024"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(311),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8288),
                             GstStateCode = "24",
                             IsActive = true,
                             IsDeleted = false,
@@ -2166,7 +2689,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000026"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(314),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8291),
                             GstStateCode = "26",
                             IsActive = true,
                             IsDeleted = false,
@@ -2177,7 +2700,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000027"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(317),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8295),
                             GstStateCode = "27",
                             IsActive = true,
                             IsDeleted = false,
@@ -2188,7 +2711,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000029"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(321),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8300),
                             GstStateCode = "29",
                             IsActive = true,
                             IsDeleted = false,
@@ -2199,7 +2722,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000030"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(328),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8303),
                             GstStateCode = "30",
                             IsActive = true,
                             IsDeleted = false,
@@ -2210,7 +2733,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000031"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(331),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8307),
                             GstStateCode = "31",
                             IsActive = true,
                             IsDeleted = false,
@@ -2221,7 +2744,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000032"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(334),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8311),
                             GstStateCode = "32",
                             IsActive = true,
                             IsDeleted = false,
@@ -2232,7 +2755,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000033"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(337),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8315),
                             GstStateCode = "33",
                             IsActive = true,
                             IsDeleted = false,
@@ -2243,7 +2766,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000034"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(343),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8321),
                             GstStateCode = "34",
                             IsActive = true,
                             IsDeleted = false,
@@ -2254,7 +2777,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000035"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(346),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8325),
                             GstStateCode = "35",
                             IsActive = true,
                             IsDeleted = false,
@@ -2265,7 +2788,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000036"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(349),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8329),
                             GstStateCode = "36",
                             IsActive = true,
                             IsDeleted = false,
@@ -2276,7 +2799,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000037"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(353),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8333),
                             GstStateCode = "37",
                             IsActive = true,
                             IsDeleted = false,
@@ -2287,7 +2810,7 @@ namespace Himgiri.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("00000000-0000-0000-0008-000000000038"),
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(356),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8337),
                             GstStateCode = "38",
                             IsActive = true,
                             IsDeleted = false,
@@ -2341,6 +2864,9 @@ namespace Himgiri.Infrastructure.Migrations
                     b.Property<int>("OldQty")
                         .HasColumnType("integer");
 
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasColumnType("text");
@@ -2350,9 +2876,11 @@ namespace Himgiri.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CreatedAt");
-
                     b.HasIndex("ItemId");
+
+                    b.HasIndex("OrganizationId", "CreatedAt");
+
+                    b.HasIndex("OrganizationId", "ItemId");
 
                     b.ToTable("StockLogs");
                 });
@@ -2400,12 +2928,130 @@ namespace Himgiri.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
 
+                    b.HasIndex("OrganizationId", "IsDeleted");
+
                     b.ToTable("Suppliers");
+                });
+
+            modelBuilder.Entity("Himgiri.Core.Entities.UserOrganizationRole", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CustomPermissions")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DeletedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsPrimaryAdmin")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid?>("ModifiedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Role")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId");
+
+                    b.HasIndex("UserId", "OrganizationId")
+                        .IsUnique()
+                        .HasFilter("\"IsDeleted\" = false");
+
+                    b.ToTable("UserOrganizationRoles");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0012-000000000001"),
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsPrimaryAdmin = true,
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
+                            Role = 0,
+                            UserId = new Guid("00000000-0000-0000-0001-000000000001")
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0012-000000000002"),
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsPrimaryAdmin = false,
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
+                            Role = 0,
+                            UserId = new Guid("00000000-0000-0000-0001-000000000002")
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0012-000000000003"),
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsPrimaryAdmin = false,
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
+                            Role = 1,
+                            UserId = new Guid("00000000-0000-0000-0001-000000000003")
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0012-000000000004"),
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsPrimaryAdmin = false,
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
+                            Role = 2,
+                            UserId = new Guid("00000000-0000-0000-0001-000000000004")
+                        },
+                        new
+                        {
+                            Id = new Guid("00000000-0000-0000-0012-000000000005"),
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            IsActive = true,
+                            IsDeleted = false,
+                            IsPrimaryAdmin = false,
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
+                            Role = 2,
+                            UserId = new Guid("00000000-0000-0000-0001-000000000005")
+                        });
                 });
 
             modelBuilder.Entity("Himgiri.Core.Entities.VendorSettings", b =>
@@ -2465,6 +3111,9 @@ namespace Himgiri.Infrastructure.Migrations
                     b.Property<Guid?>("ModifiedBy")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("StateId")
                         .HasColumnType("uuid");
 
@@ -2472,6 +3121,9 @@ namespace Himgiri.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId")
+                        .IsUnique();
 
                     b.HasIndex("StateId");
 
@@ -2485,13 +3137,14 @@ namespace Himgiri.Infrastructure.Migrations
                             CompanyName = "Himgiri Goods Pvt. Ltd",
                             ContactEmail = "support@himgirigoods.com",
                             ContactPhone = "PENDING_FROM_CLIENT",
-                            CreatedAt = new DateTime(2026, 9, 27, 16, 39, 14, 312, DateTimeKind.Utc).AddTicks(421),
+                            CreatedAt = new DateTime(2026, 12, 26, 12, 56, 10, 807, DateTimeKind.Utc).AddTicks(8438),
                             DefaultLowStockThreshold = 10,
                             Gstin = "27GSTIN_PENDING",
                             InvoicePrefix = "HG",
                             IsActive = true,
                             IsDeleted = false,
                             LastInvoiceNumber = 0,
+                            OrganizationId = new Guid("00000000-0000-0000-0010-000000000001"),
                             StateId = new Guid("00000000-0000-0000-0008-000000000027")
                         });
                 });
@@ -2643,6 +3296,57 @@ namespace Himgiri.Infrastructure.Migrations
                     b.ToTable((string)null);
                 });
 
+            modelBuilder.Entity("Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("FriendlyName")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Xml")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("DataProtectionKeys");
+                });
+
+            modelBuilder.Entity("Himgiri.Core.Entities.EmailConfiguration", b =>
+                {
+                    b.HasOne("Himgiri.Core.Entities.Organization", "Organization")
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Organization");
+                });
+
+            modelBuilder.Entity("Himgiri.Core.Entities.Grade", b =>
+                {
+                    b.HasOne("Himgiri.Core.Entities.Organization", "Organization")
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Organization");
+                });
+
+            modelBuilder.Entity("Himgiri.Core.Entities.GstRate", b =>
+                {
+                    b.HasOne("Himgiri.Core.Entities.Organization", "Organization")
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Organization");
+                });
+
             modelBuilder.Entity("Himgiri.Core.Entities.Item", b =>
                 {
                     b.HasOne("Himgiri.Core.Entities.ItemCategory", "Category")
@@ -2656,9 +3360,17 @@ namespace Himgiri.Infrastructure.Migrations
                         .HasForeignKey("GstRateId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("Himgiri.Core.Entities.Organization", "Organization")
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.Navigation("Category");
 
                     b.Navigation("GstRate");
+
+                    b.Navigation("Organization");
                 });
 
             modelBuilder.Entity("Himgiri.Core.Entities.ItemCategory", b =>
@@ -2669,7 +3381,15 @@ namespace Himgiri.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Himgiri.Core.Entities.Organization", "Organization")
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.Navigation("DefaultGstRate");
+
+                    b.Navigation("Organization");
                 });
 
             modelBuilder.Entity("Himgiri.Core.Entities.ItemGrade", b =>
@@ -2704,6 +3424,12 @@ namespace Himgiri.Infrastructure.Migrations
                         .HasForeignKey("GradeId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("Himgiri.Core.Entities.Organization", "Organization")
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("Himgiri.Core.Entities.State", "SellerState")
                         .WithMany()
                         .HasForeignKey("SellerStateId")
@@ -2713,6 +3439,8 @@ namespace Himgiri.Infrastructure.Migrations
                     b.Navigation("CustomerState");
 
                     b.Navigation("Grade");
+
+                    b.Navigation("Organization");
 
                     b.Navigation("SellerState");
                 });
@@ -2745,6 +3473,39 @@ namespace Himgiri.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Order");
+                });
+
+            modelBuilder.Entity("Himgiri.Core.Entities.OrganizationBranding", b =>
+                {
+                    b.HasOne("Himgiri.Core.Entities.Organization", "Organization")
+                        .WithOne("Branding")
+                        .HasForeignKey("Himgiri.Core.Entities.OrganizationBranding", "OrganizationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Organization");
+                });
+
+            modelBuilder.Entity("Himgiri.Core.Entities.OrganizationPaymentConfig", b =>
+                {
+                    b.HasOne("Himgiri.Core.Entities.Organization", "Organization")
+                        .WithOne("PaymentConfig")
+                        .HasForeignKey("Himgiri.Core.Entities.OrganizationPaymentConfig", "OrganizationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Organization");
+                });
+
+            modelBuilder.Entity("Himgiri.Core.Entities.OrganizationWhatsAppConfig", b =>
+                {
+                    b.HasOne("Himgiri.Core.Entities.Organization", "Organization")
+                        .WithOne("WhatsAppConfig")
+                        .HasForeignKey("Himgiri.Core.Entities.OrganizationWhatsAppConfig", "OrganizationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Organization");
                 });
 
             modelBuilder.Entity("Himgiri.Core.Entities.PriceAuditLog", b =>
@@ -2790,11 +3551,18 @@ namespace Himgiri.Infrastructure.Migrations
 
             modelBuilder.Entity("Himgiri.Core.Entities.RefreshToken", b =>
                 {
+                    b.HasOne("Himgiri.Core.Entities.Organization", "ActiveOrganization")
+                        .WithMany()
+                        .HasForeignKey("ActiveOrganizationId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Himgiri.Core.Entities.AdminUser", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("ActiveOrganization");
 
                     b.Navigation("User");
                 });
@@ -2807,7 +3575,15 @@ namespace Himgiri.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Himgiri.Core.Entities.Organization", "Organization")
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.Navigation("Grade");
+
+                    b.Navigation("Organization");
                 });
 
             modelBuilder.Entity("Himgiri.Core.Entities.SchoolKitItem", b =>
@@ -2840,14 +3616,46 @@ namespace Himgiri.Infrastructure.Migrations
                     b.Navigation("Item");
                 });
 
+            modelBuilder.Entity("Himgiri.Core.Entities.UserOrganizationRole", b =>
+                {
+                    b.HasOne("Himgiri.Core.Entities.Organization", "Organization")
+                        .WithMany("UserMemberships")
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Himgiri.Core.Entities.AdminUser", "User")
+                        .WithMany("OrganizationMemberships")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Organization");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Himgiri.Core.Entities.VendorSettings", b =>
                 {
+                    b.HasOne("Himgiri.Core.Entities.Organization", "Organization")
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.HasOne("Himgiri.Core.Entities.State", "State")
                         .WithMany()
                         .HasForeignKey("StateId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.Navigation("Organization");
+
                     b.Navigation("State");
+                });
+
+            modelBuilder.Entity("Himgiri.Core.Entities.AdminUser", b =>
+                {
+                    b.Navigation("OrganizationMemberships");
                 });
 
             modelBuilder.Entity("Himgiri.Core.Entities.Grade", b =>
@@ -2876,6 +3684,17 @@ namespace Himgiri.Infrastructure.Migrations
                     b.Navigation("Items");
 
                     b.Navigation("StatusHistories");
+                });
+
+            modelBuilder.Entity("Himgiri.Core.Entities.Organization", b =>
+                {
+                    b.Navigation("Branding");
+
+                    b.Navigation("PaymentConfig");
+
+                    b.Navigation("UserMemberships");
+
+                    b.Navigation("WhatsAppConfig");
                 });
 
             modelBuilder.Entity("Himgiri.Core.Entities.PurchaseOrder", b =>

@@ -1,12 +1,16 @@
+using Himgiri.Core.Constants;
 using Himgiri.Core.Entities;
 using Himgiri.Core.Enums;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace Himgiri.Infrastructure.Data;
 
-public class HimgiriDbContext : DbContext
+public class HimgiriDbContext : DbContext, IDataProtectionKeyContext
 {
     public HimgiriDbContext(DbContextOptions<HimgiriDbContext> options) : base(options) { }
+
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     public DbSet<Item> Items => Set<Item>();
     public DbSet<Order> Orders => Set<Order>();
@@ -29,6 +33,13 @@ public class HimgiriDbContext : DbContext
     public DbSet<SchoolKit> SchoolKits => Set<SchoolKit>();
     public DbSet<SchoolKitItem> SchoolKitItems => Set<SchoolKitItem>();
     public DbSet<EmailConfiguration> EmailConfigurations => Set<EmailConfiguration>();
+
+    // Multi-tenant platform tables
+    public DbSet<Organization> Organizations => Set<Organization>();
+    public DbSet<OrganizationBranding> OrganizationBrandings => Set<OrganizationBranding>();
+    public DbSet<UserOrganizationRole> UserOrganizationRoles => Set<UserOrganizationRole>();
+    public DbSet<OrganizationPaymentConfig> OrganizationPaymentConfigs => Set<OrganizationPaymentConfig>();
+    public DbSet<OrganizationWhatsAppConfig> OrganizationWhatsAppConfigs => Set<OrganizationWhatsAppConfig>();
     public DbSet<Himgiri.Infrastructure.Data.Models.SpGetItemsPagedResult> SpGetItemsPagedResults => Set<Himgiri.Infrastructure.Data.Models.SpGetItemsPagedResult>();
     public DbSet<Himgiri.Infrastructure.Data.Models.SpGetGradesPagedResult> SpGetGradesPagedResults => Set<Himgiri.Infrastructure.Data.Models.SpGetGradesPagedResult>();
     public DbSet<Himgiri.Infrastructure.Data.Models.SpGetCategoriesPagedResult> SpGetCategoriesPagedResults => Set<Himgiri.Infrastructure.Data.Models.SpGetCategoriesPagedResult>();
@@ -48,12 +59,20 @@ public class HimgiriDbContext : DbContext
             e.HasKey(x => x.Id);
             e.Property(x => x.Name).IsRequired().HasMaxLength(50);
             e.Property(x => x.ShortName).HasMaxLength(10);
+            e.HasOne(x => x.Organization).WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.OrganizationId, x.Name }).IsUnique().HasFilter("\"IsDeleted\" = false");
+            e.HasIndex(x => new { x.OrganizationId, x.DisplayOrder });
         });
 
         modelBuilder.Entity<ItemCategory>(e =>
         {
             e.HasKey(x => x.Id);
             e.Property(x => x.Name).IsRequired().HasMaxLength(100);
+            e.Property(x => x.SystemCode).HasMaxLength(50);
+            e.HasOne(x => x.Organization).WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.OrganizationId, x.Name }).IsUnique().HasFilter("\"IsDeleted\" = false");
+            e.HasIndex(x => new { x.OrganizationId, x.SystemCode }).IsUnique().HasFilter("\"SystemCode\" IS NOT NULL AND \"IsDeleted\" = false");
+            e.HasIndex(x => new { x.OrganizationId, x.DisplayOrder });
             e.HasOne(x => x.DefaultGstRate)
              .WithMany()
              .HasForeignKey(x => x.DefaultGstRateId)
@@ -71,6 +90,8 @@ public class HimgiriDbContext : DbContext
             e.Property(x => x.Sgst).HasPrecision(5, 2);
             e.Property(x => x.Igst).HasPrecision(5, 2);
             e.Property(x => x.Cess).HasPrecision(5, 2);
+            e.HasOne(x => x.Organization).WithMany().HasForeignKey(x => x.OrganizationId).IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.OrganizationId, x.IsActive });
         });
 
         // ── State ──
@@ -89,6 +110,7 @@ public class HimgiriDbContext : DbContext
             e.Property(x => x.Url).HasMaxLength(2000);
             e.Property(x => x.Payload).HasColumnType("text");
             e.Property(x => x.Response).HasColumnType("text");
+            e.HasIndex(x => new { x.OrganizationId, x.CreatedAt });
         });
 
         // ── EmailConfiguration ──
@@ -100,6 +122,8 @@ public class HimgiriDbContext : DbContext
             e.Property(x => x.SenderEmail).IsRequired().HasMaxLength(255);
             e.Property(x => x.SenderName).IsRequired().HasMaxLength(255);
             e.Property(x => x.SmtpPassword).HasMaxLength(500);
+            e.HasIndex(x => x.OrganizationId).IsUnique();
+            e.HasOne(x => x.Organization).WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Cascade);
         });
 
         // ── Item ──
@@ -111,12 +135,15 @@ public class HimgiriDbContext : DbContext
             e.Property(x => x.PurchasePrice).HasPrecision(10, 2);
             e.Property(x => x.Mrp).HasPrecision(10, 2);
             e.Property(x => x.Unit).HasMaxLength(50).HasDefaultValue("Pieces (Pcs)");
+            e.HasOne(x => x.Organization).WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Category).WithMany(c => c.Items).HasForeignKey(x => x.CategoryId);
             e.HasOne(x => x.GstRate)
              .WithMany()
              .HasForeignKey(x => x.GstRateId)
              .OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => x.IsActive);
+            e.HasIndex(x => new { x.OrganizationId, x.IsActive, x.IsDeleted });
+            e.HasIndex(x => new { x.OrganizationId, x.CategoryId });
         });
 
         // ── ItemGrade Many-to-Many ──
@@ -125,6 +152,7 @@ public class HimgiriDbContext : DbContext
             e.HasKey(ig => new { ig.ItemId, ig.GradeId });
             e.HasOne(ig => ig.Item).WithMany(i => i.ItemGrades).HasForeignKey(ig => ig.ItemId);
             e.HasOne(ig => ig.Grade).WithMany(g => g.ItemGrades).HasForeignKey(ig => ig.GradeId);
+            e.HasIndex(ig => new { ig.OrganizationId, ig.GradeId });
         });
 
         // ── Order ──
@@ -132,7 +160,7 @@ public class HimgiriDbContext : DbContext
         {
             e.HasKey(x => x.Id);
             e.Property(x => x.InvoiceNumber).IsRequired().HasMaxLength(20);
-            e.HasIndex(x => x.InvoiceNumber).IsUnique();
+            e.HasIndex(x => new { x.OrganizationId, x.InvoiceNumber }).IsUnique();
             e.Property(x => x.CustomerName).IsRequired().HasMaxLength(200);
             e.Property(x => x.Email).HasMaxLength(200);
             e.Property(x => x.Mobile).IsRequired().HasMaxLength(15);
@@ -155,13 +183,14 @@ public class HimgiriDbContext : DbContext
             e.Property(x => x.CustomerGstStateCode).IsRequired().HasMaxLength(10);
             e.Property(x => x.PlaceOfSupply).IsRequired().HasMaxLength(100);
             e.Property(x => x.PlaceOfSupplyCode).IsRequired().HasMaxLength(10);
-            e.HasIndex(x => x.PaymentStatus);
-            e.HasIndex(x => x.Status);
-            e.HasIndex(x => x.CreatedAt);
+            e.HasOne(x => x.Organization).WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.OrganizationId, x.PaymentStatus });
+            e.HasIndex(x => new { x.OrganizationId, x.Status });
+            e.HasIndex(x => new { x.OrganizationId, x.CreatedAt });
             e.HasOne(x => x.Grade).WithMany().HasForeignKey(x => x.GradeId).IsRequired(false).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => x.GradeId);
-            e.HasIndex(x => x.Mobile);
-            e.HasIndex(x => new { x.Mobile, x.Pincode });
+            e.HasIndex(x => new { x.OrganizationId, x.Mobile, x.Pincode });
+            e.HasIndex(x => new { x.OrganizationId, x.JodoPaymentId });
 
             e.HasOne(x => x.SellerState).WithMany().HasForeignKey(x => x.SellerStateId).IsRequired().OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.CustomerState).WithMany().HasForeignKey(x => x.CustomerStateId).IsRequired().OnDelete(DeleteBehavior.Restrict);
@@ -188,6 +217,7 @@ public class HimgiriDbContext : DbContext
             e.Property(x => x.LineTotal).HasPrecision(18, 2);
             e.HasOne(x => x.Order).WithMany(x => x.Items).HasForeignKey(x => x.OrderId);
             e.HasOne(x => x.Item).WithMany(x => x.OrderItems).HasForeignKey(x => x.ItemId);
+            e.HasIndex(x => new { x.OrganizationId, x.OrderId });
         });
 
         // ── AdminUser ──
@@ -195,7 +225,10 @@ public class HimgiriDbContext : DbContext
         {
             e.HasKey(x => x.Id);
             e.Property(x => x.Email).IsRequired().HasMaxLength(200);
+            e.Property(x => x.PermissionVersion).HasDefaultValue(1);
+            e.Property(x => x.IsPlatformSuperAdmin).HasDefaultValue(false);
             e.HasIndex(x => x.Email).IsUnique();
+            e.HasIndex(x => x.IsPlatformSuperAdmin);
         });
 
         // ── RefreshToken ──
@@ -205,7 +238,86 @@ public class HimgiriDbContext : DbContext
             e.Property(x => x.TokenHash).IsRequired().HasMaxLength(200);
             e.HasIndex(x => x.TokenHash).IsUnique();
             e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.ActiveOrganization).WithMany().HasForeignKey(x => x.ActiveOrganizationId).IsRequired(false).OnDelete(DeleteBehavior.SetNull);
+            e.HasIndex(x => new { x.UserId, x.ActiveOrganizationId });
             e.Ignore(x => x.IsUsable);
+        });
+
+        // ── Multi-Tenant Platform Entities ──
+        modelBuilder.Entity<Organization>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Name).IsRequired().HasMaxLength(150);
+            e.Property(x => x.Slug).IsRequired().HasMaxLength(63);
+            e.Property(x => x.CustomDomain).HasMaxLength(255);
+            e.Property(x => x.PlanTier).IsRequired().HasMaxLength(50).HasDefaultValue("Standard");
+            e.HasIndex(x => x.Slug).IsUnique().HasFilter("\"IsDeleted\" = false");
+            e.HasIndex(x => x.CustomDomain).IsUnique().HasFilter("\"CustomDomain\" IS NOT NULL AND \"IsDeleted\" = false");
+        });
+
+        modelBuilder.Entity<OrganizationBranding>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.StorefrontTitle).IsRequired().HasMaxLength(150);
+            e.Property(x => x.LogoUrl).HasMaxLength(500);
+            e.Property(x => x.FaviconUrl).HasMaxLength(500);
+            e.Property(x => x.PrimaryColor).IsRequired().HasMaxLength(20);
+            e.Property(x => x.SecondaryColor).IsRequired().HasMaxLength(20);
+            e.Property(x => x.AccentColor).IsRequired().HasMaxLength(20);
+            e.Property(x => x.SupportEmail).HasMaxLength(255);
+            e.Property(x => x.SupportPhone).HasMaxLength(30);
+            e.Property(x => x.FooterText).HasMaxLength(500);
+            e.Property(x => x.InvoiceFooterNote).HasMaxLength(500);
+            e.HasIndex(x => x.OrganizationId).IsUnique();
+            e.HasOne(x => x.Organization)
+             .WithOne(o => o.Branding)
+             .HasForeignKey<OrganizationBranding>(x => x.OrganizationId)
+             .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<UserOrganizationRole>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.UserId, x.OrganizationId }).IsUnique().HasFilter("\"IsDeleted\" = false");
+            e.HasIndex(x => x.OrganizationId);
+            e.HasOne(x => x.User)
+             .WithMany(u => u.OrganizationMemberships)
+             .HasForeignKey(x => x.UserId)
+             .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Organization)
+             .WithMany(o => o.UserMemberships)
+             .HasForeignKey(x => x.OrganizationId)
+             .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<OrganizationPaymentConfig>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Provider).IsRequired().HasMaxLength(50).HasDefaultValue("Jodo");
+            e.Property(x => x.BaseUrl).HasMaxLength(255);
+            e.Property(x => x.ApiKeyEncrypted).HasColumnType("text");
+            e.Property(x => x.WebhookSecretEncrypted).HasColumnType("text");
+            e.Property(x => x.SubMerchantId).HasMaxLength(100);
+            e.HasIndex(x => x.OrganizationId).IsUnique();
+            e.HasOne(x => x.Organization)
+             .WithOne(o => o.PaymentConfig)
+             .HasForeignKey<OrganizationPaymentConfig>(x => x.OrganizationId)
+             .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<OrganizationWhatsAppConfig>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Provider).IsRequired().HasMaxLength(50).HasDefaultValue("Simulated");
+            e.Property(x => x.ApiUrl).HasMaxLength(255);
+            e.Property(x => x.ApiKeyEncrypted).HasColumnType("text");
+            e.Property(x => x.PhoneNumberId).HasMaxLength(100);
+            e.Property(x => x.SenderName).HasMaxLength(100);
+            e.HasIndex(x => x.OrganizationId).IsUnique();
+            e.HasOne(x => x.Organization)
+             .WithOne(o => o.WhatsAppConfig)
+             .HasForeignKey<OrganizationWhatsAppConfig>(x => x.OrganizationId)
+             .OnDelete(DeleteBehavior.Cascade);
         });
 
         // ── StockLog ──
@@ -213,8 +325,15 @@ public class HimgiriDbContext : DbContext
         {
             e.HasKey(x => x.Id);
             e.HasOne(x => x.Item).WithMany(x => x.StockLogs).HasForeignKey(x => x.ItemId);
-            e.HasIndex(x => x.CreatedAt);
-            e.HasIndex(x => x.ItemId);
+            e.HasIndex(x => new { x.OrganizationId, x.CreatedAt });
+            e.HasIndex(x => new { x.OrganizationId, x.ItemId });
+        });
+
+        // ── Supplier ──
+        modelBuilder.Entity<Supplier>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.OrganizationId, x.IsDeleted });
         });
 
         // ── PurchaseOrder ──
@@ -223,6 +342,7 @@ public class HimgiriDbContext : DbContext
             e.HasKey(x => x.Id);
             e.Property(x => x.TotalCost).HasPrecision(10, 2);
             e.HasOne(x => x.Supplier).WithMany(x => x.PurchaseOrders).HasForeignKey(x => x.SupplierId);
+            e.HasIndex(x => new { x.OrganizationId, x.SupplierId });
         });
 
         // ── PurchaseOrderItem ──
@@ -233,11 +353,14 @@ public class HimgiriDbContext : DbContext
             e.Property(x => x.LineTotal).HasPrecision(10, 2);
             e.HasOne(x => x.PurchaseOrder).WithMany(x => x.Items).HasForeignKey(x => x.PurchaseOrderId);
             e.HasOne(x => x.Item).WithMany(x => x.PurchaseOrderItems).HasForeignKey(x => x.ItemId);
+            e.HasIndex(x => new { x.OrganizationId, x.PurchaseOrderId });
         });
 
         modelBuilder.Entity<VendorSettings>(e =>
         {
             e.HasKey(x => x.Id);
+            e.HasIndex(x => x.OrganizationId).IsUnique();
+            e.HasOne(x => x.Organization).WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.State)
              .WithMany()
              .HasForeignKey(x => x.StateId)
@@ -253,6 +376,7 @@ public class HimgiriDbContext : DbContext
             e.Property(x => x.OldMrp).HasPrecision(10, 2);
             e.Property(x => x.NewMrp).HasPrecision(10, 2);
             e.HasOne(x => x.Item).WithMany().HasForeignKey(x => x.ItemId);
+            e.HasIndex(x => new { x.OrganizationId, x.ItemId });
         });
 
         // ── OrderStatusHistory ──
@@ -260,6 +384,7 @@ public class HimgiriDbContext : DbContext
         {
             e.HasKey(x => x.Id);
             e.HasOne(x => x.Order).WithMany(o => o.StatusHistories).HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.OrganizationId, x.OrderId });
         });
 
         // ── SchoolKit ──
@@ -267,8 +392,9 @@ public class HimgiriDbContext : DbContext
         {
             e.HasKey(x => x.Id);
             e.Property(x => x.Name).IsRequired().HasMaxLength(200);
+            e.HasOne(x => x.Organization).WithMany().HasForeignKey(x => x.OrganizationId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Grade).WithMany().HasForeignKey(x => x.GradeId).OnDelete(DeleteBehavior.Restrict);
-            e.HasIndex(x => new { x.GradeId, x.IsActive })
+            e.HasIndex(x => new { x.OrganizationId, x.GradeId, x.IsActive })
                 .IsUnique()
                 .HasFilter("\"IsActive\" = true AND \"IsDeleted\" = false");
         });
@@ -279,6 +405,7 @@ public class HimgiriDbContext : DbContext
             e.HasKey(ski => new { ski.SchoolKitId, ski.ItemId });
             e.HasOne(ski => ski.SchoolKit).WithMany(sk => sk.KitItems).HasForeignKey(ski => ski.SchoolKitId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(ski => ski.Item).WithMany().HasForeignKey(ski => ski.ItemId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(ski => new { ski.OrganizationId, ski.SchoolKitId });
         });
 
         // ═══════════════════════════════════════════
@@ -292,19 +419,90 @@ public class HimgiriDbContext : DbContext
 
         // Admin Users
         modelBuilder.Entity<AdminUser>().HasData(
-            new AdminUser { Id = Guid.Parse("00000000-0000-0000-0001-000000000001"), Name = "Super Admin", Email = "superadmin@himgirigoods.com", PasswordHash = passwordHash, Role = AdminRole.SuperAdmin, IsActive = true, CreatedAt = DateTime.UtcNow },
-            new AdminUser { Id = Guid.Parse("00000000-0000-0000-0001-000000000002"), Name = "Pradeep Jagadale", Email = "pradeep@himgirigoods.com", PasswordHash = passwordHash, Role = AdminRole.SuperAdmin, IsActive = true, CreatedAt = DateTime.UtcNow },
-            new AdminUser { Id = Guid.Parse("00000000-0000-0000-0001-000000000003"), Name = "Inventory Manager", Email = "inventory@himgirigoods.com", PasswordHash = passwordHash, Role = AdminRole.InventoryManager, IsActive = true, CreatedAt = DateTime.UtcNow },
-            new AdminUser { Id = Guid.Parse("00000000-0000-0000-0001-000000000004"), Name = "Order Manager 1", Email = "orders1@himgirigoods.com", PasswordHash = passwordHash, Role = AdminRole.OrderManager, IsActive = true, CreatedAt = DateTime.UtcNow },
-            new AdminUser { Id = Guid.Parse("00000000-0000-0000-0001-000000000005"), Name = "Order Manager 2", Email = "orders2@himgirigoods.com", PasswordHash = passwordHash, Role = AdminRole.OrderManager, IsActive = true, CreatedAt = DateTime.UtcNow }
+            new AdminUser { Id = Guid.Parse("00000000-0000-0000-0001-000000000001"), Name = "Super Admin", Email = "superadmin@himgirigoods.com", PasswordHash = passwordHash, Role = AdminRole.SuperAdmin, IsActive = true, IsPlatformSuperAdmin = true, PermissionVersion = 1, CreatedAt = DateTime.UtcNow },
+            new AdminUser { Id = Guid.Parse("00000000-0000-0000-0001-000000000002"), Name = "Pradeep Jagadale", Email = "pradeep@himgirigoods.com", PasswordHash = passwordHash, Role = AdminRole.SuperAdmin, IsActive = true, IsPlatformSuperAdmin = false, PermissionVersion = 1, CreatedAt = DateTime.UtcNow },
+            new AdminUser { Id = Guid.Parse("00000000-0000-0000-0001-000000000003"), Name = "Inventory Manager", Email = "inventory@himgirigoods.com", PasswordHash = passwordHash, Role = AdminRole.InventoryManager, IsActive = true, IsPlatformSuperAdmin = false, PermissionVersion = 1, CreatedAt = DateTime.UtcNow },
+            new AdminUser { Id = Guid.Parse("00000000-0000-0000-0001-000000000004"), Name = "Order Manager 1", Email = "orders1@himgirigoods.com", PasswordHash = passwordHash, Role = AdminRole.OrderManager, IsActive = true, IsPlatformSuperAdmin = false, PermissionVersion = 1, CreatedAt = DateTime.UtcNow },
+            new AdminUser { Id = Guid.Parse("00000000-0000-0000-0001-000000000005"), Name = "Order Manager 2", Email = "orders2@himgirigoods.com", PasswordHash = passwordHash, Role = AdminRole.OrderManager, IsActive = true, IsPlatformSuperAdmin = false, PermissionVersion = 1, CreatedAt = DateTime.UtcNow }
+        );
+
+        // ── Tenant #1 Seed (Original Single-Client: Himgiri Goods) ──
+        var seedNow = TenantConstants.SeedTimestampUtc;
+        modelBuilder.Entity<Organization>().HasData(
+            new Organization
+            {
+                Id = TenantConstants.DefaultOrganizationId,
+                Name = "Himgiri Goods Pvt. Ltd",
+                Slug = TenantConstants.DefaultOrganizationSlug,
+                Status = OrganizationStatus.Active,
+                PlanTier = "Enterprise",
+                IsActive = true,
+                IsDeleted = false,
+                CreatedAt = seedNow
+            }
+        );
+
+        modelBuilder.Entity<OrganizationBranding>().HasData(
+            new OrganizationBranding
+            {
+                Id = TenantConstants.DefaultBrandingId,
+                OrganizationId = TenantConstants.DefaultOrganizationId,
+                StorefrontTitle = "Himgiri Goods & Uniforms",
+                PrimaryColor = "#0F172A",
+                SecondaryColor = "#4F46E5",
+                AccentColor = "#10B981",
+                SupportEmail = "support@himgirigoods.com",
+                FooterText = "Himgiri Goods & Uniforms",
+                InvoiceFooterNote = "Thank you for your business!",
+                IsActive = true,
+                IsDeleted = false,
+                CreatedAt = seedNow
+            }
+        );
+
+        modelBuilder.Entity<OrganizationPaymentConfig>().HasData(
+            new OrganizationPaymentConfig
+            {
+                Id = TenantConstants.DefaultPaymentConfigId,
+                OrganizationId = TenantConstants.DefaultOrganizationId,
+                PaymentMode = PaymentMode.PlatformManaged,
+                Provider = "Jodo",
+                IsEnabled = true,
+                IsLiveMode = false,
+                IsActive = true,
+                IsDeleted = false,
+                CreatedAt = seedNow
+            }
+        );
+
+        modelBuilder.Entity<OrganizationWhatsAppConfig>().HasData(
+            new OrganizationWhatsAppConfig
+            {
+                Id = TenantConstants.DefaultWhatsAppConfigId,
+                OrganizationId = TenantConstants.DefaultOrganizationId,
+                Provider = "Simulated",
+                IsEnabled = false,
+                IsActive = true,
+                IsDeleted = false,
+                CreatedAt = seedNow
+            }
+        );
+
+        modelBuilder.Entity<UserOrganizationRole>().HasData(
+            new UserOrganizationRole { Id = Guid.Parse("00000000-0000-0000-0012-000000000001"), UserId = Guid.Parse("00000000-0000-0000-0001-000000000001"), OrganizationId = TenantConstants.DefaultOrganizationId, Role = AdminRole.SuperAdmin, IsPrimaryAdmin = true, IsActive = true, IsDeleted = false, CreatedAt = seedNow },
+            new UserOrganizationRole { Id = Guid.Parse("00000000-0000-0000-0012-000000000002"), UserId = Guid.Parse("00000000-0000-0000-0001-000000000002"), OrganizationId = TenantConstants.DefaultOrganizationId, Role = AdminRole.SuperAdmin, IsPrimaryAdmin = false, IsActive = true, IsDeleted = false, CreatedAt = seedNow },
+            new UserOrganizationRole { Id = Guid.Parse("00000000-0000-0000-0012-000000000003"), UserId = Guid.Parse("00000000-0000-0000-0001-000000000003"), OrganizationId = TenantConstants.DefaultOrganizationId, Role = AdminRole.InventoryManager, IsPrimaryAdmin = false, IsActive = true, IsDeleted = false, CreatedAt = seedNow },
+            new UserOrganizationRole { Id = Guid.Parse("00000000-0000-0000-0012-000000000004"), UserId = Guid.Parse("00000000-0000-0000-0001-000000000004"), OrganizationId = TenantConstants.DefaultOrganizationId, Role = AdminRole.OrderManager, IsPrimaryAdmin = false, IsActive = true, IsDeleted = false, CreatedAt = seedNow },
+            new UserOrganizationRole { Id = Guid.Parse("00000000-0000-0000-0012-000000000005"), UserId = Guid.Parse("00000000-0000-0000-0001-000000000005"), OrganizationId = TenantConstants.DefaultOrganizationId, Role = AdminRole.OrderManager, IsPrimaryAdmin = false, IsActive = true, IsDeleted = false, CreatedAt = seedNow }
         );
 
         // Grades
+        var defaultOrgId = TenantConstants.DefaultOrganizationId;
         var grade2Id = Guid.Parse("00000000-0000-0000-0005-000000000002");
         modelBuilder.Entity<Grade>().HasData(
-            new Grade { Id = Guid.Parse("00000000-0000-0000-0005-000000000001"), Name = "Grade 1", ShortName = "G1", Description = "Primary Grade 1", DisplayOrder = 1, CreatedAt = DateTime.UtcNow },
-            new Grade { Id = grade2Id, Name = "Grade 2", ShortName = "G2", Description = "Primary Grade 2", DisplayOrder = 2, CreatedAt = DateTime.UtcNow },
-            new Grade { Id = Guid.Parse("00000000-0000-0000-0005-000000000003"), Name = "Grade 3", ShortName = "G3", Description = "Primary Grade 3", DisplayOrder = 3, CreatedAt = DateTime.UtcNow }
+            new Grade { Id = Guid.Parse("00000000-0000-0000-0005-000000000001"), OrganizationId = defaultOrgId, Name = "Grade 1", ShortName = "G1", Description = "Primary Grade 1", DisplayOrder = 1, CreatedAt = DateTime.UtcNow },
+            new Grade { Id = grade2Id, OrganizationId = defaultOrgId, Name = "Grade 2", ShortName = "G2", Description = "Primary Grade 2", DisplayOrder = 2, CreatedAt = DateTime.UtcNow },
+            new Grade { Id = Guid.Parse("00000000-0000-0000-0005-000000000003"), OrganizationId = defaultOrgId, Name = "Grade 3", ShortName = "G3", Description = "Primary Grade 3", DisplayOrder = 3, CreatedAt = DateTime.UtcNow }
         );
 
         // Categories
@@ -332,11 +530,11 @@ public class HimgiriDbContext : DbContext
         );
 
         modelBuilder.Entity<ItemCategory>().HasData(
-            new { Id = catTextbookId, Name = "Textbook", Description = "School Textbooks", IsActive = true, IsDeleted = false, CreatedAt = DateTime.UtcNow, DisplayOrder = 1, DefaultGstRateId = (Guid?)gstRateIdBooks },
-            new { Id = catStationeryId, Name = "Stationery", Description = "School Stationery", IsActive = true, IsDeleted = false, CreatedAt = DateTime.UtcNow, DisplayOrder = 2, DefaultGstRateId = (Guid?)gstRateIdStationery },
-            new { Id = catJournalId, Name = "Journal", Description = "School Journals", IsActive = true, IsDeleted = false, CreatedAt = DateTime.UtcNow, DisplayOrder = 3, DefaultGstRateId = (Guid?)gstRateIdStationery },
-            new { Id = catBagId, Name = "Bag", Description = "School Bags", IsActive = true, IsDeleted = false, CreatedAt = DateTime.UtcNow, DisplayOrder = 4, DefaultGstRateId = (Guid?)gstRateIdBags },
-            new { Id = catDeliveryId, Name = "Delivery Fee", Description = "Delivery Charges", IsActive = true, IsDeleted = false, CreatedAt = DateTime.UtcNow, DisplayOrder = 5, DefaultGstRateId = (Guid?)gstRateIdDelivery }
+            new { Id = catTextbookId, OrganizationId = defaultOrgId, Name = "Textbook", Description = "School Textbooks", SystemCode = (string?)null, IsActive = true, IsDeleted = false, CreatedAt = DateTime.UtcNow, DisplayOrder = 1, DefaultGstRateId = (Guid?)gstRateIdBooks },
+            new { Id = catStationeryId, OrganizationId = defaultOrgId, Name = "Stationery", Description = "School Stationery", SystemCode = (string?)null, IsActive = true, IsDeleted = false, CreatedAt = DateTime.UtcNow, DisplayOrder = 2, DefaultGstRateId = (Guid?)gstRateIdStationery },
+            new { Id = catJournalId, OrganizationId = defaultOrgId, Name = "Journal", Description = "School Journals", SystemCode = (string?)null, IsActive = true, IsDeleted = false, CreatedAt = DateTime.UtcNow, DisplayOrder = 3, DefaultGstRateId = (Guid?)gstRateIdStationery },
+            new { Id = catBagId, OrganizationId = defaultOrgId, Name = "Bag", Description = "School Bags", SystemCode = (string?)null, IsActive = true, IsDeleted = false, CreatedAt = DateTime.UtcNow, DisplayOrder = 4, DefaultGstRateId = (Guid?)gstRateIdBags },
+            new { Id = catDeliveryId, OrganizationId = defaultOrgId, Name = "Delivery Fee", Description = "Delivery Charges", SystemCode = (string?)TenantConstants.DeliveryCategorySystemCode, IsActive = true, IsDeleted = false, CreatedAt = DateTime.UtcNow, DisplayOrder = 5, DefaultGstRateId = (Guid?)gstRateIdDelivery }
         );
 
         // States & Union Territories Master Seed (36 jurisdictions)
@@ -384,6 +582,7 @@ public class HimgiriDbContext : DbContext
             new VendorSettings 
             { 
                 Id = Guid.Parse("00000000-0000-0000-0003-000000000001"), 
+                OrganizationId = defaultOrgId,
                 CompanyName = "Himgiri Goods Pvt. Ltd", 
                 Gstin = "27GSTIN_PENDING", 
                 Address = "Hinjawadi, Pune, Maharashtra", 
@@ -401,6 +600,7 @@ public class HimgiriDbContext : DbContext
             new EmailConfiguration
             {
                 Id = Guid.Parse("00000000-0000-0000-0003-000000000002"),
+                OrganizationId = defaultOrgId,
                 SmtpHost = "smtp.gmail.com",
                 SmtpPort = 587,
                 SenderEmail = "noreply@himgirigoods.com",
@@ -416,21 +616,21 @@ public class HimgiriDbContext : DbContext
         // Sample Items linked to Category with Stock/PreOrder properties
         modelBuilder.Entity<Item>().HasData(
             // Grade 1 Items
-            new Item { Id = Guid.Parse("00000000-0000-0000-0004-000000000011"), Name = "Grade 1 English Textbook", Description = "Interactive English Reader for Grade 1", ImageUrl = "https://picsum.photos/200/300?random=11", Price = 180, PurchasePrice = 120, Mrp = 180, CategoryId = catTextbookId, GstRateId = gstRateIdBooks, Unit = "Pieces (Pcs)", IsStockInitialized = true, StockQty = 150, TargetQty = 150, StorageStatus = StorageStatus.InStock, CreatedAt = DateTime.UtcNow },
-            new Item { Id = Guid.Parse("00000000-0000-0000-0004-000000000012"), Name = "Grade 1 Red Notebook", Description = "Ruled Journal for Grade 1 practice", ImageUrl = "https://picsum.photos/200/300?random=12", Price = 40, PurchasePrice = 25, Mrp = 45, CategoryId = catJournalId, GstRateId = gstRateIdStationery, Unit = "Pieces (Pcs)", IsStockInitialized = true, StockQty = 300, TargetQty = 300, StorageStatus = StorageStatus.InStock, CreatedAt = DateTime.UtcNow },
-            new Item { Id = Guid.Parse("00000000-0000-0000-0004-000000000013"), Name = "Grade 1 Premium Pencil Box", Description = "Stationery box containing pencils, eraser, and ruler", ImageUrl = "https://picsum.photos/200/300?random=13", Price = 70, PurchasePrice = 45, Mrp = 80, CategoryId = catStationeryId, GstRateId = gstRateIdStationery, Unit = "Pieces (Pcs)", IsStockInitialized = true, StockQty = 200, TargetQty = 200, StorageStatus = StorageStatus.InStock, CreatedAt = DateTime.UtcNow },
+            new Item { Id = Guid.Parse("00000000-0000-0000-0004-000000000011"), OrganizationId = defaultOrgId, Name = "Grade 1 English Textbook", Description = "Interactive English Reader for Grade 1", ImageUrl = "https://picsum.photos/200/300?random=11", Price = 180, PurchasePrice = 120, Mrp = 180, CategoryId = catTextbookId, GstRateId = gstRateIdBooks, Unit = "Pieces (Pcs)", IsStockInitialized = true, StockQty = 150, TargetQty = 150, StorageStatus = StorageStatus.InStock, CreatedAt = DateTime.UtcNow },
+            new Item { Id = Guid.Parse("00000000-0000-0000-0004-000000000012"), OrganizationId = defaultOrgId, Name = "Grade 1 Red Notebook", Description = "Ruled Journal for Grade 1 practice", ImageUrl = "https://picsum.photos/200/300?random=12", Price = 40, PurchasePrice = 25, Mrp = 45, CategoryId = catJournalId, GstRateId = gstRateIdStationery, Unit = "Pieces (Pcs)", IsStockInitialized = true, StockQty = 300, TargetQty = 300, StorageStatus = StorageStatus.InStock, CreatedAt = DateTime.UtcNow },
+            new Item { Id = Guid.Parse("00000000-0000-0000-0004-000000000013"), OrganizationId = defaultOrgId, Name = "Grade 1 Premium Pencil Box", Description = "Stationery box containing pencils, eraser, and ruler", ImageUrl = "https://picsum.photos/200/300?random=13", Price = 70, PurchasePrice = 45, Mrp = 80, CategoryId = catStationeryId, GstRateId = gstRateIdStationery, Unit = "Pieces (Pcs)", IsStockInitialized = true, StockQty = 200, TargetQty = 200, StorageStatus = StorageStatus.InStock, CreatedAt = DateTime.UtcNow },
 
             // Grade 2 Items
-            new Item { Id = Guid.Parse("00000000-0000-0000-0004-000000000001"), Name = "Almanac 2026-27", Description = "DPS Hinjawadi School Almanac", ImageUrl = "https://picsum.photos/200/300?random=1", Price = 150, PurchasePrice = 100, Mrp = 180, CategoryId = catJournalId, GstRateId = gstRateIdStationery, Unit = "Pieces (Pcs)", IsStockInitialized = true, StockQty = 120, TargetQty = 150, StorageStatus = StorageStatus.InStock, CreatedAt = DateTime.UtcNow },
-            new Item { Id = Guid.Parse("00000000-0000-0000-0004-000000000002"), Name = "Portfolio File", Description = "DPS Hinjawadi Portfolio File", ImageUrl = "https://picsum.photos/200/300?random=2", Price = 80, PurchasePrice = 50, Mrp = 90, CategoryId = catStationeryId, GstRateId = gstRateIdStationery, Unit = "Pieces (Pcs)", IsStockInitialized = true, StockQty = 250, TargetQty = 300, StorageStatus = StorageStatus.InStock, CreatedAt = DateTime.UtcNow },
-            new Item { Id = Guid.Parse("00000000-0000-0000-0004-000000000003"), Name = "Public Speaking Journal", Description = "DPS Public Speaking Journal", ImageUrl = "https://picsum.photos/200/300?random=3", Price = 120, PurchasePrice = 80, Mrp = 140, CategoryId = catJournalId, GstRateId = gstRateIdStationery, Unit = "Pieces (Pcs)", IsStockInitialized = true, StockQty = 180, TargetQty = 200, StorageStatus = StorageStatus.InStock, CreatedAt = DateTime.UtcNow },
-            new Item { Id = Guid.Parse("00000000-0000-0000-0004-000000000004"), Name = "Majet Shikuya Marathi", Description = "Marathi Theme Book", ImageUrl = "https://picsum.photos/200/300?random=4", Price = 90, PurchasePrice = 60, Mrp = 100, CategoryId = catTextbookId, GstRateId = gstRateIdBooks, Unit = "Pieces (Pcs)", IsStockInitialized = true, StockQty = 90, TargetQty = 100, StorageStatus = StorageStatus.InStock, CreatedAt = DateTime.UtcNow },
-            new Item { Id = Guid.Parse("00000000-0000-0000-0004-000000000005"), Name = "Theme Book Grade 2", Description = "Grade 2 Theme Book", ImageUrl = "https://picsum.photos/200/300?random=5", Price = 110, PurchasePrice = 75, Mrp = 130, CategoryId = catTextbookId, GstRateId = gstRateIdBooks, Unit = "Pieces (Pcs)", IsStockInitialized = true, StockQty = 0, TargetQty = 150, StorageStatus = StorageStatus.PreOrder, CreatedAt = DateTime.UtcNow },
+            new Item { Id = Guid.Parse("00000000-0000-0000-0004-000000000001"), OrganizationId = defaultOrgId, Name = "Almanac 2026-27", Description = "DPS Hinjawadi School Almanac", ImageUrl = "https://picsum.photos/200/300?random=1", Price = 150, PurchasePrice = 100, Mrp = 180, CategoryId = catJournalId, GstRateId = gstRateIdStationery, Unit = "Pieces (Pcs)", IsStockInitialized = true, StockQty = 120, TargetQty = 150, StorageStatus = StorageStatus.InStock, CreatedAt = DateTime.UtcNow },
+            new Item { Id = Guid.Parse("00000000-0000-0000-0004-000000000002"), OrganizationId = defaultOrgId, Name = "Portfolio File", Description = "DPS Hinjawadi Portfolio File", ImageUrl = "https://picsum.photos/200/300?random=2", Price = 80, PurchasePrice = 50, Mrp = 90, CategoryId = catStationeryId, GstRateId = gstRateIdStationery, Unit = "Pieces (Pcs)", IsStockInitialized = true, StockQty = 250, TargetQty = 300, StorageStatus = StorageStatus.InStock, CreatedAt = DateTime.UtcNow },
+            new Item { Id = Guid.Parse("00000000-0000-0000-0004-000000000003"), OrganizationId = defaultOrgId, Name = "Public Speaking Journal", Description = "DPS Public Speaking Journal", ImageUrl = "https://picsum.photos/200/300?random=3", Price = 120, PurchasePrice = 80, Mrp = 140, CategoryId = catJournalId, GstRateId = gstRateIdStationery, Unit = "Pieces (Pcs)", IsStockInitialized = true, StockQty = 180, TargetQty = 200, StorageStatus = StorageStatus.InStock, CreatedAt = DateTime.UtcNow },
+            new Item { Id = Guid.Parse("00000000-0000-0000-0004-000000000004"), OrganizationId = defaultOrgId, Name = "Majet Shikuya Marathi", Description = "Marathi Theme Book", ImageUrl = "https://picsum.photos/200/300?random=4", Price = 90, PurchasePrice = 60, Mrp = 100, CategoryId = catTextbookId, GstRateId = gstRateIdBooks, Unit = "Pieces (Pcs)", IsStockInitialized = true, StockQty = 90, TargetQty = 100, StorageStatus = StorageStatus.InStock, CreatedAt = DateTime.UtcNow },
+            new Item { Id = Guid.Parse("00000000-0000-0000-0004-000000000005"), OrganizationId = defaultOrgId, Name = "Theme Book Grade 2", Description = "Grade 2 Theme Book", ImageUrl = "https://picsum.photos/200/300?random=5", Price = 110, PurchasePrice = 75, Mrp = 130, CategoryId = catTextbookId, GstRateId = gstRateIdBooks, Unit = "Pieces (Pcs)", IsStockInitialized = true, StockQty = 0, TargetQty = 150, StorageStatus = StorageStatus.PreOrder, CreatedAt = DateTime.UtcNow },
 
             // Grade 3 Items
-            new Item { Id = Guid.Parse("00000000-0000-0000-0004-000000000031"), Name = "Grade 3 Math Magic", Description = "Mathematics textbook for Grade 3", ImageUrl = "https://picsum.photos/200/300?random=31", Price = 220, PurchasePrice = 150, Mrp = 220, CategoryId = catTextbookId, GstRateId = gstRateIdBooks, Unit = "Pieces (Pcs)", IsStockInitialized = true, StockQty = 140, TargetQty = 150, StorageStatus = StorageStatus.InStock, CreatedAt = DateTime.UtcNow },
-            new Item { Id = Guid.Parse("00000000-0000-0000-0004-000000000032"), Name = "Grade 3 Science Explorer", Description = "Science and environment textbook for Grade 3", ImageUrl = "https://picsum.photos/200/300?random=32", Price = 240, PurchasePrice = 160, Mrp = 240, CategoryId = catTextbookId, GstRateId = gstRateIdBooks, Unit = "Pieces (Pcs)", IsStockInitialized = true, StockQty = 130, TargetQty = 150, StorageStatus = StorageStatus.InStock, CreatedAt = DateTime.UtcNow },
-            new Item { Id = Guid.Parse("00000000-0000-0000-0004-000000000033"), Name = "Grade 3 School Bag", Description = "Heavy duty school backpack for Grade 3", ImageUrl = "https://picsum.photos/200/300?random=33", Price = 650, PurchasePrice = 450, Mrp = 750, CategoryId = catBagId, GstRateId = gstRateIdBags, Unit = "Pieces (Pcs)", IsStockInitialized = true, StockQty = 80, TargetQty = 100, StorageStatus = StorageStatus.InStock, CreatedAt = DateTime.UtcNow }
+            new Item { Id = Guid.Parse("00000000-0000-0000-0004-000000000031"), OrganizationId = defaultOrgId, Name = "Grade 3 Math Magic", Description = "Mathematics textbook for Grade 3", ImageUrl = "https://picsum.photos/200/300?random=31", Price = 220, PurchasePrice = 150, Mrp = 220, CategoryId = catTextbookId, GstRateId = gstRateIdBooks, Unit = "Pieces (Pcs)", IsStockInitialized = true, StockQty = 140, TargetQty = 150, StorageStatus = StorageStatus.InStock, CreatedAt = DateTime.UtcNow },
+            new Item { Id = Guid.Parse("00000000-0000-0000-0004-000000000032"), OrganizationId = defaultOrgId, Name = "Grade 3 Science Explorer", Description = "Science and environment textbook for Grade 3", ImageUrl = "https://picsum.photos/200/300?random=32", Price = 240, PurchasePrice = 160, Mrp = 240, CategoryId = catTextbookId, GstRateId = gstRateIdBooks, Unit = "Pieces (Pcs)", IsStockInitialized = true, StockQty = 130, TargetQty = 150, StorageStatus = StorageStatus.InStock, CreatedAt = DateTime.UtcNow },
+            new Item { Id = Guid.Parse("00000000-0000-0000-0004-000000000033"), OrganizationId = defaultOrgId, Name = "Grade 3 School Bag", Description = "Heavy duty school backpack for Grade 3", ImageUrl = "https://picsum.photos/200/300?random=33", Price = 650, PurchasePrice = 450, Mrp = 750, CategoryId = catBagId, GstRateId = gstRateIdBags, Unit = "Pieces (Pcs)", IsStockInitialized = true, StockQty = 80, TargetQty = 100, StorageStatus = StorageStatus.InStock, CreatedAt = DateTime.UtcNow }
         );
 
         // Seed ItemGrades Many-to-Many relations
@@ -439,21 +639,21 @@ public class HimgiriDbContext : DbContext
 
         modelBuilder.Entity<ItemGrade>().HasData(
             // Grade 1 Item linkages
-            new ItemGrade { ItemId = Guid.Parse("00000000-0000-0000-0004-000000000011"), GradeId = grade1Id },
-            new ItemGrade { ItemId = Guid.Parse("00000000-0000-0000-0004-000000000012"), GradeId = grade1Id },
-            new ItemGrade { ItemId = Guid.Parse("00000000-0000-0000-0004-000000000013"), GradeId = grade1Id },
+            new ItemGrade { OrganizationId = defaultOrgId, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000011"), GradeId = grade1Id },
+            new ItemGrade { OrganizationId = defaultOrgId, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000012"), GradeId = grade1Id },
+            new ItemGrade { OrganizationId = defaultOrgId, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000013"), GradeId = grade1Id },
 
             // Grade 2 Item linkages
-            new ItemGrade { ItemId = Guid.Parse("00000000-0000-0000-0004-000000000001"), GradeId = grade2Id },
-            new ItemGrade { ItemId = Guid.Parse("00000000-0000-0000-0004-000000000002"), GradeId = grade2Id },
-            new ItemGrade { ItemId = Guid.Parse("00000000-0000-0000-0004-000000000003"), GradeId = grade2Id },
-            new ItemGrade { ItemId = Guid.Parse("00000000-0000-0000-0004-000000000004"), GradeId = grade2Id },
-            new ItemGrade { ItemId = Guid.Parse("00000000-0000-0000-0004-000000000005"), GradeId = grade2Id },
+            new ItemGrade { OrganizationId = defaultOrgId, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000001"), GradeId = grade2Id },
+            new ItemGrade { OrganizationId = defaultOrgId, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000002"), GradeId = grade2Id },
+            new ItemGrade { OrganizationId = defaultOrgId, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000003"), GradeId = grade2Id },
+            new ItemGrade { OrganizationId = defaultOrgId, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000004"), GradeId = grade2Id },
+            new ItemGrade { OrganizationId = defaultOrgId, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000005"), GradeId = grade2Id },
 
             // Grade 3 Item linkages
-            new ItemGrade { ItemId = Guid.Parse("00000000-0000-0000-0004-000000000031"), GradeId = grade3Id },
-            new ItemGrade { ItemId = Guid.Parse("00000000-0000-0000-0004-000000000032"), GradeId = grade3Id },
-            new ItemGrade { ItemId = Guid.Parse("00000000-0000-0000-0004-000000000033"), GradeId = grade3Id }
+            new ItemGrade { OrganizationId = defaultOrgId, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000031"), GradeId = grade3Id },
+            new ItemGrade { OrganizationId = defaultOrgId, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000032"), GradeId = grade3Id },
+            new ItemGrade { OrganizationId = defaultOrgId, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000033"), GradeId = grade3Id }
         );
 
         // Seed SchoolKits
@@ -462,29 +662,29 @@ public class HimgiriDbContext : DbContext
         var kit3Id = Guid.Parse("00000000-0000-0000-0007-000000000003");
 
         modelBuilder.Entity<SchoolKit>().HasData(
-            new SchoolKit { Id = kit1Id, Name = "Grade 1 Standard Kit", Description = "Essential textbooks and stationery bundle for Grade 1", GradeId = grade1Id, IsActive = true, CreatedAt = DateTime.UtcNow },
-            new SchoolKit { Id = kit2Id, Name = "Grade 2 Premium Kit", Description = "Complete academic package including textbooks and journals for Grade 2", GradeId = grade2Id, IsActive = true, CreatedAt = DateTime.UtcNow },
-            new SchoolKit { Id = kit3Id, Name = "Grade 3 Classic Kit", Description = "All required textbooks and school bag for Grade 3", GradeId = grade3Id, IsActive = true, CreatedAt = DateTime.UtcNow }
+            new SchoolKit { Id = kit1Id, OrganizationId = defaultOrgId, Name = "Grade 1 Standard Kit", Description = "Essential textbooks and stationery bundle for Grade 1", GradeId = grade1Id, IsActive = true, CreatedAt = DateTime.UtcNow },
+            new SchoolKit { Id = kit2Id, OrganizationId = defaultOrgId, Name = "Grade 2 Premium Kit", Description = "Complete academic package including textbooks and journals for Grade 2", GradeId = grade2Id, IsActive = true, CreatedAt = DateTime.UtcNow },
+            new SchoolKit { Id = kit3Id, OrganizationId = defaultOrgId, Name = "Grade 3 Classic Kit", Description = "All required textbooks and school bag for Grade 3", GradeId = grade3Id, IsActive = true, CreatedAt = DateTime.UtcNow }
         );
 
         // Seed SchoolKitItems
         modelBuilder.Entity<SchoolKitItem>().HasData(
             // Grade 1 Kit Items
-            new SchoolKitItem { SchoolKitId = kit1Id, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000011"), Quantity = 1 },
-            new SchoolKitItem { SchoolKitId = kit1Id, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000012"), Quantity = 3 },
-            new SchoolKitItem { SchoolKitId = kit1Id, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000013"), Quantity = 1 },
+            new SchoolKitItem { OrganizationId = defaultOrgId, SchoolKitId = kit1Id, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000011"), Quantity = 1 },
+            new SchoolKitItem { OrganizationId = defaultOrgId, SchoolKitId = kit1Id, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000012"), Quantity = 3 },
+            new SchoolKitItem { OrganizationId = defaultOrgId, SchoolKitId = kit1Id, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000013"), Quantity = 1 },
 
             // Grade 2 Kit Items
-            new SchoolKitItem { SchoolKitId = kit2Id, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000001"), Quantity = 1 },
-            new SchoolKitItem { SchoolKitId = kit2Id, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000002"), Quantity = 2 },
-            new SchoolKitItem { SchoolKitId = kit2Id, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000003"), Quantity = 1 },
-            new SchoolKitItem { SchoolKitId = kit2Id, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000004"), Quantity = 1 },
-            new SchoolKitItem { SchoolKitId = kit2Id, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000005"), Quantity = 1 },
+            new SchoolKitItem { OrganizationId = defaultOrgId, SchoolKitId = kit2Id, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000001"), Quantity = 1 },
+            new SchoolKitItem { OrganizationId = defaultOrgId, SchoolKitId = kit2Id, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000002"), Quantity = 2 },
+            new SchoolKitItem { OrganizationId = defaultOrgId, SchoolKitId = kit2Id, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000003"), Quantity = 1 },
+            new SchoolKitItem { OrganizationId = defaultOrgId, SchoolKitId = kit2Id, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000004"), Quantity = 1 },
+            new SchoolKitItem { OrganizationId = defaultOrgId, SchoolKitId = kit2Id, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000005"), Quantity = 1 },
 
             // Grade 3 Kit Items
-            new SchoolKitItem { SchoolKitId = kit3Id, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000031"), Quantity = 1 },
-            new SchoolKitItem { SchoolKitId = kit3Id, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000032"), Quantity = 1 },
-            new SchoolKitItem { SchoolKitId = kit3Id, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000033"), Quantity = 1 }
+            new SchoolKitItem { OrganizationId = defaultOrgId, SchoolKitId = kit3Id, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000031"), Quantity = 1 },
+            new SchoolKitItem { OrganizationId = defaultOrgId, SchoolKitId = kit3Id, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000032"), Quantity = 1 },
+            new SchoolKitItem { OrganizationId = defaultOrgId, SchoolKitId = kit3Id, ItemId = Guid.Parse("00000000-0000-0000-0004-000000000033"), Quantity = 1 }
         );
     }
 
