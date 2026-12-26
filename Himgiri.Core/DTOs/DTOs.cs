@@ -242,7 +242,12 @@ public record OrderDetailDto(
     string? AdminNotes,
     DateTime CreatedAt,
     List<OrderItemDto> Items,
-    List<OrderStatusHistoryDto> StatusHistories
+    List<OrderStatusHistoryDto> StatusHistories,
+    string? CustomerGstin = null,
+    string? SellerGstin = null,
+    string? SupplyType = null,
+    string? PlaceOfSupply = null,
+    string? PlaceOfSupplyCode = null
 );
 
 public record OrderStatusHistoryDto(

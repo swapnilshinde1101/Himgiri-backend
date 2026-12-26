@@ -431,7 +431,12 @@ public class OrderService : IOrderService
                 sh.ChangedBy,
                 sh.Note,
                 sh.CreatedAt
-            )).ToList()
+            )).ToList(),
+            order.CustomerGstin,
+            order.SellerGstin,
+            order.SupplyType.ToString(),
+            order.PlaceOfSupply,
+            order.PlaceOfSupplyCode
         );
 
         return JsonModel<OrderDetailDto>.Success(dto);
