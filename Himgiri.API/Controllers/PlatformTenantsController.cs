@@ -1,9 +1,12 @@
 using System.Security.Claims;
+using Himgiri.API.Security;
 using Himgiri.Core.DTOs;
 using Himgiri.Core.Interfaces.Services;
 using Himgiri.Core.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 
 namespace Himgiri.API.Controllers;
 
@@ -16,13 +19,19 @@ public class PlatformTenantsController : BaseController
 {
     private readonly IPlatformTenantService _platformService;
     private readonly ITenantOnboardingService _onboarding;
+    private readonly IConfiguration _config;
+    private readonly IHostEnvironment _env;
 
     public PlatformTenantsController(
         IPlatformTenantService platformService,
-        ITenantOnboardingService onboarding)
+        ITenantOnboardingService onboarding,
+        IConfiguration config,
+        IHostEnvironment env)
     {
         _platformService = platformService;
         _onboarding = onboarding;
+        _config = config;
+        _env = env;
     }
 
     [HttpGet]
@@ -75,6 +84,12 @@ public class PlatformTenantsController : BaseController
             return Unauthorized(JsonModel<LoginResponse>.Error("Invalid token.", 401));
 
         var result = await _platformService.ImpersonateTenantAsync(userId, id, ct);
+        if (result.StatusCode == 200 && result.Data is not null)
+        {
+            RefreshTokenCookieHelper.AppendRefreshTokenCookie(Request, Response, result.Data.RefreshToken, _config, _env);
+            var safePayload = result.Data with { RefreshToken = string.Empty };
+            return StatusCode(result.StatusCode, JsonModel<LoginResponse>.Success(safePayload, result.Message));
+        }
         return StatusCode(result.StatusCode, result);
     }
 }

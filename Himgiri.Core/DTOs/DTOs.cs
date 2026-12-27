@@ -32,7 +32,7 @@ public record LoginResponse(
     bool IsImpersonated = false
 );
 
-public record RefreshTokenRequest(string RefreshToken);
+public record RefreshTokenRequest(string? RefreshToken = null);
 
 public record RefreshTokenResponse(
     string Token,
