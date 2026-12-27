@@ -14,6 +14,11 @@ using Microsoft.Extensions.Logging;
 
 namespace Himgiri.Infrastructure.Services;
 
+/// <summary>
+/// Manages staff memberships strictly within the active organization
+/// (_db.CurrentOrganizationId) via UserOrganizationRoles. Never reads or mutates
+/// users belonging only to other tenants or platform-only accounts.
+/// </summary>
 public class StaffService : IStaffService
 {
     private readonly HimgiriDbContext _db;
@@ -25,36 +30,75 @@ public class StaffService : IStaffService
         _logger = logger;
     }
 
+    private Guid RequireActiveOrgId()
+    {
+        if (_db.CurrentOrganizationId == Guid.Empty)
+        {
+            throw new UnauthorizedAccessException("An active organization scope is required to manage staff.");
+        }
+        return _db.CurrentOrganizationId;
+    }
+
+    private Task<UserOrganizationRole?> GetMembershipAsync(Guid userId, Guid orgId, CancellationToken ct)
+    {
+        return _db.UserOrganizationRoles
+            .Include(m => m.User)
+            .FirstOrDefaultAsync(m =>
+                m.UserId == userId &&
+                m.OrganizationId == orgId &&
+                !m.IsDeleted &&
+                !m.User.IsDeleted, ct);
+    }
+
+    private Task<int> CountActiveSuperAdminsAsync(Guid orgId, CancellationToken ct)
+    {
+        return _db.UserOrganizationRoles
+            .CountAsync(m =>
+                m.OrganizationId == orgId &&
+                m.Role == AdminRole.SuperAdmin &&
+                m.IsActive &&
+                !m.IsDeleted &&
+                m.User.IsActive &&
+                !m.User.IsDeleted, ct);
+    }
+
     public async Task<JsonModel<List<StaffMemberDto>>> GetAllStaffAsync(CancellationToken ct = default)
     {
-        var users = await _db.AdminUsers
-            .Where(u => !u.IsDeleted)
-            .OrderBy(u => u.Role)
-            .ThenBy(u => u.Name)
+        if (_db.CurrentOrganizationId == Guid.Empty)
+        {
+            return JsonModel<List<StaffMemberDto>>.Success(new List<StaffMemberDto>(), "No active organization.");
+        }
+
+        var orgId = _db.CurrentOrganizationId;
+        var memberships = await _db.UserOrganizationRoles
+            .Include(m => m.User)
+            .Where(m => m.OrganizationId == orgId && !m.IsDeleted && !m.User.IsDeleted)
+            .OrderBy(m => m.Role)
+            .ThenBy(m => m.User.Name)
             .ToListAsync(ct);
 
-        var staffList = users.Select(MapToDto).ToList();
+        var staffList = memberships.Select(MapToDto).ToList();
 
         return JsonModel<List<StaffMemberDto>>.Success(staffList, "Staff members retrieved successfully.");
     }
 
     public async Task<JsonModel<StaffMemberDto>> GetStaffByIdAsync(Guid id, CancellationToken ct = default)
     {
-        var user = await _db.AdminUsers
-            .Where(u => u.Id == id && !u.IsDeleted)
-            .FirstOrDefaultAsync(ct);
+        var orgId = RequireActiveOrgId();
+        var membership = await GetMembershipAsync(id, orgId, ct);
 
-        if (user == null)
+        if (membership == null)
         {
             return JsonModel<StaffMemberDto>.Error("Staff member not found.", 404);
         }
 
-        var dto = MapToDto(user);
-        return JsonModel<StaffMemberDto>.Success(dto);
+        return JsonModel<StaffMemberDto>.Success(MapToDto(membership));
     }
 
     public async Task<JsonModel<StaffMemberDto>> CreateStaffAsync(CreateStaffRequest request, CancellationToken ct = default)
     {
+        var orgId = RequireActiveOrgId();
+
         if (string.IsNullOrWhiteSpace(request.Name))
         {
             return JsonModel<StaffMemberDto>.Error("Staff member name is required.", 400);
@@ -98,10 +142,24 @@ public class StaffService : IStaffService
             Role = request.Role,
             CustomPermissions = customPerms,
             IsActive = true,
+            PermissionVersion = 1,
             CreatedAt = DateTime.UtcNow
         };
 
+        var membership = new UserOrganizationRole
+        {
+            UserId = newUser.Id,
+            OrganizationId = orgId,
+            Role = request.Role,
+            CustomPermissions = customPerms,
+            IsPrimaryAdmin = false,
+            IsActive = true,
+            CreatedAt = DateTime.UtcNow,
+            User = newUser
+        };
+
         _db.AdminUsers.Add(newUser);
+        _db.UserOrganizationRoles.Add(membership);
 
         try
         {
@@ -109,26 +167,24 @@ public class StaffService : IStaffService
         }
         catch (DbUpdateException)
         {
-            // Narrow race window between the AnyAsync check above and this insert — Email is the
-            // only unique constraint this insert could violate, so treat any failure here as that.
             return JsonModel<StaffMemberDto>.Error("A staff member with this email already exists.", 400);
         }
 
-        _logger?.LogInformation("New staff user created: {Email} with role {Role}", newUser.Email, newUser.Role);
+        _logger?.LogInformation("New staff user created in org {OrgId}: {Email} with role {Role}", orgId, newUser.Email, membership.Role);
 
-        return new JsonModel<StaffMemberDto>(MapToDto(newUser), "Staff member created successfully.", 201);
+        return new JsonModel<StaffMemberDto>(MapToDto(membership), "Staff member created successfully.", 201);
     }
 
     public async Task<JsonModel<StaffMemberDto>> UpdateStaffRoleAsync(
-        Guid targetUserId, 
-        UpdateStaffRoleRequest request, 
-        Guid currentUserId, 
+        Guid targetUserId,
+        UpdateStaffRoleRequest request,
+        Guid currentUserId,
         CancellationToken ct = default)
     {
-        var user = await _db.AdminUsers
-            .FirstOrDefaultAsync(u => u.Id == targetUserId && !u.IsDeleted, ct);
+        var orgId = RequireActiveOrgId();
+        var membership = await GetMembershipAsync(targetUserId, orgId, ct);
 
-        if (user == null)
+        if (membership == null)
         {
             return JsonModel<StaffMemberDto>.Error("Staff member not found.", 404);
         }
@@ -139,40 +195,38 @@ public class StaffService : IStaffService
             return JsonModel<StaffMemberDto>.Error("You cannot remove your own SuperAdmin privileges.", 400);
         }
 
-        // Guard: Prevent demoting the only active SuperAdmin
-        if (user.Role == AdminRole.SuperAdmin && request.Role != AdminRole.SuperAdmin)
+        // Guard: Prevent demoting the only active SuperAdmin in this organization
+        if (membership.Role == AdminRole.SuperAdmin && request.Role != AdminRole.SuperAdmin)
         {
-            var activeSuperAdminCount = await _db.AdminUsers
-                .CountAsync(u => u.Role == AdminRole.SuperAdmin && u.IsActive && !u.IsDeleted, ct);
-
-            if (activeSuperAdminCount <= 1)
+            if (await CountActiveSuperAdminsAsync(orgId, ct) <= 1)
             {
                 return JsonModel<StaffMemberDto>.Error("Cannot demote the only active SuperAdmin. Promote another staff member first.", 400);
             }
         }
 
-        user.Role = request.Role;
+        membership.Role = request.Role;
+        membership.User.PermissionVersion += 1;
 
-        // Invalidate active refresh tokens so the user is forced to obtain new token claims
-        await RevokeActiveTokensForUserAsync(targetUserId, ct);
+        // Revoke active tokens for this organization so stale role claims stop working immediately.
+        await RevokeActiveTokensForUserInOrgAsync(targetUserId, orgId, ct);
 
         await _db.SaveChangesAsync(ct);
 
-        _logger?.LogInformation("Staff role updated for {Email} to {Role}", user.Email, user.Role);
+        _logger?.LogInformation("Staff role updated in org {OrgId} for {Email} to {Role}", orgId, membership.User.Email, membership.Role);
 
-        return JsonModel<StaffMemberDto>.Success(MapToDto(user), "Staff role updated successfully.");
+        return JsonModel<StaffMemberDto>.Success(MapToDto(membership), "Staff role updated successfully.");
     }
 
     public async Task<JsonModel<StaffMemberDto>> UpdateStaffStatusAsync(
-        Guid targetUserId, 
-        UpdateStaffStatusRequest request, 
-        Guid currentUserId, 
+        Guid targetUserId,
+        UpdateStaffStatusRequest request,
+        Guid currentUserId,
         CancellationToken ct = default)
     {
-        var user = await _db.AdminUsers
-            .FirstOrDefaultAsync(u => u.Id == targetUserId && !u.IsDeleted, ct);
+        var orgId = RequireActiveOrgId();
+        var membership = await GetMembershipAsync(targetUserId, orgId, ct);
 
-        if (user == null)
+        if (membership == null)
         {
             return JsonModel<StaffMemberDto>.Error("Staff member not found.", 404);
         }
@@ -183,44 +237,56 @@ public class StaffService : IStaffService
             return JsonModel<StaffMemberDto>.Error("You cannot deactivate your own administrative account.", 400);
         }
 
-        // Guard: Prevent deactivating the only active SuperAdmin
-        if (user.Role == AdminRole.SuperAdmin && !request.IsActive)
+        // Guard: Prevent deactivating the only active SuperAdmin in this organization
+        if (membership.Role == AdminRole.SuperAdmin && !request.IsActive)
         {
-            var activeSuperAdminCount = await _db.AdminUsers
-                .CountAsync(u => u.Role == AdminRole.SuperAdmin && u.IsActive && !u.IsDeleted, ct);
-
-            if (activeSuperAdminCount <= 1)
+            if (await CountActiveSuperAdminsAsync(orgId, ct) <= 1)
             {
                 return JsonModel<StaffMemberDto>.Error("Cannot deactivate the only active SuperAdmin. Assign another SuperAdmin first.", 400);
             }
         }
 
-        user.IsActive = request.IsActive;
+        // Deactivate the tenant membership (does NOT lock out a multi-org operator from other tenants).
+        membership.IsActive = request.IsActive;
+        membership.User.PermissionVersion += 1;
 
-        // Invalidate sessions immediately if deactivated
         if (!request.IsActive)
         {
-            await RevokeActiveTokensForUserAsync(targetUserId, ct);
+            await RevokeActiveTokensForUserInOrgAsync(targetUserId, orgId, ct);
         }
 
         await _db.SaveChangesAsync(ct);
 
-        _logger?.LogInformation("Staff status updated for {Email}: IsActive = {IsActive}", user.Email, user.IsActive);
+        _logger?.LogInformation("Staff membership status updated in org {OrgId} for {Email}: IsActive = {IsActive}", orgId, membership.User.Email, membership.IsActive);
 
-        return JsonModel<StaffMemberDto>.Success(MapToDto(user), $"Staff member {(user.IsActive ? "activated" : "deactivated")} successfully.");
+        return JsonModel<StaffMemberDto>.Success(MapToDto(membership), $"Staff member {(membership.IsActive ? "activated" : "deactivated")} successfully.");
     }
 
     public async Task<JsonModel<bool>> ResetStaffPasswordAsync(
-        Guid targetUserId, 
-        ResetStaffPasswordRequest request, 
+        Guid targetUserId,
+        ResetStaffPasswordRequest request,
         CancellationToken ct = default)
     {
-        var user = await _db.AdminUsers
-            .FirstOrDefaultAsync(u => u.Id == targetUserId && !u.IsDeleted, ct);
+        var orgId = RequireActiveOrgId();
+        var membership = await GetMembershipAsync(targetUserId, orgId, ct);
 
-        if (user == null)
+        if (membership == null)
         {
             return JsonModel<bool>.Error("Staff member not found.", 404);
+        }
+
+        // Prevent a tenant admin from resetting the password of a Platform SuperAdmin or
+        // a shared multi-org operator belonging to other organizations.
+        if (membership.User.IsPlatformSuperAdmin && !_db.IsPlatformBypass)
+        {
+            return JsonModel<bool>.Error("Forbidden: Cannot reset password for a platform administrator.", 403);
+        }
+
+        var hasOtherOrgMemberships = await _db.UserOrganizationRoles
+            .AnyAsync(m => m.UserId == targetUserId && m.OrganizationId != orgId && !m.IsDeleted, ct);
+        if (hasOtherOrgMemberships && !_db.IsPlatformBypass)
+        {
+            return JsonModel<bool>.Error("This user belongs to multiple organizations. Password reset must be performed by the user or platform support.", 403);
         }
 
         if (string.IsNullOrWhiteSpace(request.NewPassword) || request.NewPassword.Trim().Length < 8)
@@ -228,36 +294,35 @@ public class StaffService : IStaffService
             return JsonModel<bool>.Error("New password must be at least 8 characters.", 400);
         }
 
-        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword.Trim(), 11);
-        user.AccessFailedCount = 0;
-        user.LockoutEnd = null;
+        membership.User.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword.Trim(), 11);
+        membership.User.AccessFailedCount = 0;
+        membership.User.LockoutEnd = null;
+        membership.User.PermissionVersion += 1;
 
-        // Invalidate all existing sessions on password reset
-        await RevokeActiveTokensForUserAsync(targetUserId, ct);
-
+        await RevokeAllActiveTokensForUserAsync(targetUserId, ct);
         await _db.SaveChangesAsync(ct);
 
-        _logger?.LogInformation("Password reset for staff user: {Email}", user.Email);
+        _logger?.LogInformation("Password reset in org {OrgId} for staff user: {Email}", orgId, membership.User.Email);
 
         return JsonModel<bool>.Success(true, "Password has been reset successfully. Existing sessions have been terminated.");
     }
 
     public async Task<JsonModel<bool>> UnlockStaffAccountAsync(Guid targetUserId, CancellationToken ct = default)
     {
-        var user = await _db.AdminUsers
-            .FirstOrDefaultAsync(u => u.Id == targetUserId && !u.IsDeleted, ct);
+        var orgId = RequireActiveOrgId();
+        var membership = await GetMembershipAsync(targetUserId, orgId, ct);
 
-        if (user == null)
+        if (membership == null)
         {
             return JsonModel<bool>.Error("Staff member not found.", 404);
         }
 
-        user.AccessFailedCount = 0;
-        user.LockoutEnd = null;
+        membership.User.AccessFailedCount = 0;
+        membership.User.LockoutEnd = null;
 
         await _db.SaveChangesAsync(ct);
 
-        _logger?.LogInformation("Account lockout cleared for staff user: {Email}", user.Email);
+        _logger?.LogInformation("Account lockout cleared in org {OrgId} for staff user: {Email}", orgId, membership.User.Email);
 
         return JsonModel<bool>.Success(true, "Account has been unlocked successfully.");
     }
@@ -268,27 +333,22 @@ public class StaffService : IStaffService
         Guid currentUserId,
         CancellationToken ct = default)
     {
-        var user = await _db.AdminUsers
-            .FirstOrDefaultAsync(u => u.Id == targetUserId && !u.IsDeleted, ct);
+        var orgId = RequireActiveOrgId();
+        var membership = await GetMembershipAsync(targetUserId, orgId, ct);
 
-        if (user == null)
+        if (membership == null)
         {
             return JsonModel<StaffMemberDto>.Error("Staff member not found.", 404);
         }
 
-        // Guard: Prevent self-lockout from staff management
         if (targetUserId == currentUserId && request.Permissions != null && !request.Permissions.Contains(Himgiri.Core.Security.Permissions.StaffManage))
         {
             return JsonModel<StaffMemberDto>.Error("You cannot revoke your own staff management permission.", 400);
         }
 
-        // Guard: If user is sole SuperAdmin, ensure they retain StaffManage
-        if (user.Role == AdminRole.SuperAdmin && request.Permissions != null && !request.Permissions.Contains(Himgiri.Core.Security.Permissions.StaffManage))
+        if (membership.Role == AdminRole.SuperAdmin && request.Permissions != null && !request.Permissions.Contains(Himgiri.Core.Security.Permissions.StaffManage))
         {
-            var activeSuperAdminCount = await _db.AdminUsers
-                .CountAsync(u => u.Role == AdminRole.SuperAdmin && u.IsActive && !u.IsDeleted, ct);
-
-            if (activeSuperAdminCount <= 1)
+            if (await CountActiveSuperAdminsAsync(orgId, ct) <= 1)
             {
                 return JsonModel<StaffMemberDto>.Error("The only active SuperAdmin must retain staff management permission.", 400);
             }
@@ -296,8 +356,7 @@ public class StaffService : IStaffService
 
         if (request.Permissions == null || request.Permissions.Count == 0)
         {
-            // Reset to role defaults
-            user.CustomPermissions = null;
+            membership.CustomPermissions = null;
         }
         else
         {
@@ -306,63 +365,75 @@ public class StaffService : IStaffService
                 .Distinct()
                 .ToList();
 
-            user.CustomPermissions = string.Join(',', validPerms);
+            membership.CustomPermissions = string.Join(',', validPerms);
         }
 
-        // Invalidate active refresh tokens so new permissions take effect
-        await RevokeActiveTokensForUserAsync(targetUserId, ct);
+        // Bump PermissionVersion so TenantResolutionMiddleware immediately rejects stale JWTs.
+        membership.User.PermissionVersion += 1;
+        await RevokeActiveTokensForUserInOrgAsync(targetUserId, orgId, ct);
 
         await _db.SaveChangesAsync(ct);
 
-        _logger?.LogInformation("Custom permissions updated for staff user: {Email}", user.Email);
+        _logger?.LogInformation("Custom permissions updated in org {OrgId} for staff user: {Email}", orgId, membership.User.Email);
 
-        return JsonModel<StaffMemberDto>.Success(MapToDto(user), "Permissions updated successfully.");
+        return JsonModel<StaffMemberDto>.Success(MapToDto(membership), "Permissions updated successfully.");
     }
 
     public async Task<JsonModel<bool>> DeleteStaffAsync(
-        Guid targetUserId, 
-        Guid currentUserId, 
+        Guid targetUserId,
+        Guid currentUserId,
         CancellationToken ct = default)
     {
-        var user = await _db.AdminUsers
-            .FirstOrDefaultAsync(u => u.Id == targetUserId && !u.IsDeleted, ct);
+        var orgId = RequireActiveOrgId();
+        var membership = await GetMembershipAsync(targetUserId, orgId, ct);
 
-        if (user == null)
+        if (membership == null)
         {
             return JsonModel<bool>.Error("Staff member not found.", 404);
         }
 
-        // Guard: Prevent self-deletion
         if (targetUserId == currentUserId)
         {
             return JsonModel<bool>.Error("You cannot delete your own administrative account.", 400);
         }
 
-        // Guard: Prevent deleting the only active SuperAdmin
-        if (user.Role == AdminRole.SuperAdmin)
+        if (membership.Role == AdminRole.SuperAdmin)
         {
-            var activeSuperAdminCount = await _db.AdminUsers
-                .CountAsync(u => u.Role == AdminRole.SuperAdmin && u.IsActive && !u.IsDeleted, ct);
-
-            if (activeSuperAdminCount <= 1)
+            if (await CountActiveSuperAdminsAsync(orgId, ct) <= 1)
             {
                 return JsonModel<bool>.Error("Cannot delete the only active SuperAdmin. Assign another SuperAdmin first.", 400);
             }
         }
 
-        user.IsDeleted = true;
-        user.IsActive = false;
+        // Soft-delete only this tenant's membership (do NOT delete another tenant's operator!).
+        membership.IsDeleted = true;
+        membership.IsActive = false;
+        membership.User.PermissionVersion += 1;
 
-        await RevokeActiveTokensForUserAsync(targetUserId, ct);
+        await RevokeActiveTokensForUserInOrgAsync(targetUserId, orgId, ct);
 
         await _db.SaveChangesAsync(ct);
 
-        _logger?.LogInformation("Staff user deleted (soft): {Email}", user.Email);
+        _logger?.LogInformation("Staff membership removed (soft) in org {OrgId} for {Email}", orgId, membership.User.Email);
 
-        return JsonModel<bool>.Success(true, "Staff member deleted successfully.");
+        return JsonModel<bool>.Success(true, "Staff member removed from this organization successfully.");
     }
 
-    private async Task RevokeActiveTokensForUserAsync(Guid userId, CancellationToken ct)
+    private async Task RevokeActiveTokensForUserInOrgAsync(Guid userId, Guid orgId, CancellationToken ct)
+    {
+        var activeTokens = await _db.RefreshTokens
+            .Where(rt => rt.UserId == userId &&
+                         (rt.ActiveOrganizationId == orgId || rt.ActiveOrganizationId == null) &&
+                         rt.RevokedAt == null)
+            .ToListAsync(ct);
+
+        foreach (var token in activeTokens)
+        {
+            token.RevokedAt = DateTime.UtcNow;
+        }
+    }
+
+    private async Task RevokeAllActiveTokensForUserAsync(Guid userId, CancellationToken ct)
     {
         var activeTokens = await _db.RefreshTokens
             .Where(rt => rt.UserId == userId && rt.RevokedAt == null)
@@ -374,26 +445,27 @@ public class StaffService : IStaffService
         }
     }
 
-    private static StaffMemberDto MapToDto(AdminUser u)
+    private static StaffMemberDto MapToDto(UserOrganizationRole m)
     {
-        var custom = !string.IsNullOrWhiteSpace(u.CustomPermissions)
-            ? u.CustomPermissions.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList()
+        var u = m.User;
+        var custom = !string.IsNullOrWhiteSpace(m.CustomPermissions)
+            ? m.CustomPermissions.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList()
             : null;
 
         return new StaffMemberDto(
-            u.Id,
-            u.Name,
-            u.Email,
-            u.Role,
-            u.Role.ToString(),
-            u.IsActive,
-            u.LastLoginAt,
-            u.AccessFailedCount,
-            u.LockoutEnd.HasValue && u.LockoutEnd.Value > DateTime.UtcNow,
-            u.LockoutEnd,
-            u.CreatedAt,
-            custom,
-            u.GetEffectivePermissions()
+            Id: u.Id,
+            Name: u.Name,
+            Email: u.Email,
+            Role: m.Role,
+            RoleName: m.Role.ToString(),
+            IsActive: m.IsActive && u.IsActive,
+            LastLoginAt: u.LastLoginAt,
+            AccessFailedCount: u.AccessFailedCount,
+            IsLockedOut: u.LockoutEnd.HasValue && u.LockoutEnd.Value > DateTime.UtcNow,
+            LockoutEnd: u.LockoutEnd,
+            CreatedAt: u.CreatedAt,
+            CustomPermissions: custom,
+            EffectivePermissions: m.GetEffectivePermissions().ToList()
         );
     }
 }

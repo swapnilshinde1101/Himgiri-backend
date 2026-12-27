@@ -1,4 +1,5 @@
 CREATE OR REPLACE FUNCTION usp_GetItemsPaged(
+    p_OrganizationId UUID,
     p_SearchTerm VARCHAR,
     p_SortColumn VARCHAR,
     p_SortDirection VARCHAR,
@@ -11,7 +12,8 @@ CREATE OR REPLACE FUNCTION usp_GetItemsPaged(
     p_StartDate TIMESTAMPTZ DEFAULT NULL,
     p_EndDate TIMESTAMPTZ DEFAULT NULL,
     p_StockStatus VARCHAR DEFAULT NULL,
-    p_IsCompleted BOOLEAN DEFAULT NULL
+    p_IsCompleted BOOLEAN DEFAULT NULL,
+    p_DefaultLowStockThreshold INT DEFAULT 10
 )
 RETURNS TABLE (
     "Id" UUID,
@@ -36,6 +38,10 @@ RETURNS TABLE (
     "TotalCount" INT
 ) AS $$
 BEGIN
+    IF p_OrganizationId IS NULL THEN
+        RAISE EXCEPTION 'p_OrganizationId is required for usp_GetItemsPaged';
+    END IF;
+
     RETURN QUERY
     WITH FilteredItems AS (
         SELECT 
@@ -59,10 +65,11 @@ BEGIN
             i."CreatedAt" as f_CreatedAt,
             i."CompletedAt" as f_CompletedAt
         FROM "Items" i
-        JOIN "ItemCategories" c ON i."CategoryId" = c."Id"
-        LEFT JOIN "ItemGrades" ig ON i."Id" = ig."ItemId"
-        LEFT JOIN "Grades" g ON ig."GradeId" = g."Id" AND g."IsDeleted" = FALSE
-        WHERE i."IsDeleted" = FALSE
+        JOIN "ItemCategories" c ON i."CategoryId" = c."Id" AND c."OrganizationId" = p_OrganizationId
+        LEFT JOIN "ItemGrades" ig ON i."Id" = ig."ItemId" AND ig."OrganizationId" = p_OrganizationId
+        LEFT JOIN "Grades" g ON ig."GradeId" = g."Id" AND g."OrganizationId" = p_OrganizationId AND g."IsDeleted" = FALSE
+        WHERE i."OrganizationId" = p_OrganizationId
+          AND i."IsDeleted" = FALSE
           AND (p_OnlyInitialized = FALSE OR i."IsStockInitialized" = TRUE)
           AND (p_SearchTerm IS NULL OR p_SearchTerm = '' 
                OR i."Name" ILIKE '%' || p_SearchTerm || '%' 
@@ -70,19 +77,25 @@ BEGIN
                OR EXISTS (
                    SELECT 1 FROM "ItemGrades" igs 
                    JOIN "Grades" gs ON igs."GradeId" = gs."Id" 
-                   WHERE igs."ItemId" = i."Id" AND gs."IsDeleted" = FALSE AND gs."Name" ILIKE '%' || p_SearchTerm || '%'
+                   WHERE igs."ItemId" = i."Id"
+                     AND igs."OrganizationId" = p_OrganizationId
+                     AND gs."OrganizationId" = p_OrganizationId
+                     AND gs."IsDeleted" = FALSE
+                     AND gs."Name" ILIKE '%' || p_SearchTerm || '%'
                 ))
           AND (p_CategoryId IS NULL OR i."CategoryId" = p_CategoryId)
           AND (p_GradeId IS NULL OR EXISTS (
               SELECT 1 FROM "ItemGrades" igf 
-              WHERE igf."ItemId" = i."Id" AND igf."GradeId" = p_GradeId
+              WHERE igf."ItemId" = i."Id"
+                AND igf."OrganizationId" = p_OrganizationId
+                AND igf."GradeId" = p_GradeId
           ))
           AND (p_IsActive IS NULL OR i."IsActive" = p_IsActive)
           AND (p_StartDate IS NULL OR i."CreatedAt" >= p_StartDate)
           AND (p_EndDate IS NULL OR i."CreatedAt" <= p_EndDate)
           AND (p_StockStatus IS NULL OR p_StockStatus = '' OR p_StockStatus = 'All'
-               OR (p_StockStatus = 'InStock' AND i."StockQty" >= 10)
-               OR (p_StockStatus = 'LowStock' AND i."StockQty" > 0 AND i."StockQty" < 10)
+               OR (p_StockStatus = 'InStock' AND i."StockQty" >= COALESCE(i."LowStockThreshold", p_DefaultLowStockThreshold))
+               OR (p_StockStatus = 'LowStock' AND i."StockQty" > 0 AND i."StockQty" < COALESCE(i."LowStockThreshold", p_DefaultLowStockThreshold))
                OR (p_StockStatus = 'OutOfStock' AND i."StockQty" = 0))
           AND (p_IsCompleted IS NULL 
                OR (p_IsCompleted = TRUE AND i."IsStockInitialized" = TRUE AND i."TargetQty" > 0 AND i."StockQty" = i."TargetQty")

@@ -72,6 +72,11 @@ public class InvoiceService : IInvoiceService
         }
 
         // Generate QuestPDF Document
+        var branding = await _db.OrganizationBrandings
+            .AsNoTracking()
+            .FirstOrDefaultAsync(b => b.OrganizationId == order.OrganizationId && !b.IsDeleted, ct);
+        var invoiceFooterNote = branding?.InvoiceFooterNote;
+
         byte[] pdfBytes;
         try
         {
@@ -289,6 +294,10 @@ public class InvoiceService : IInvoiceService
                         x.CurrentPageNumber();
                         x.Span(" of ");
                         x.TotalPages();
+                        if (!string.IsNullOrWhiteSpace(invoiceFooterNote))
+                        {
+                            x.Span($" | {invoiceFooterNote}");
+                        }
                     });
                 });
             }).GeneratePdf();
@@ -349,6 +358,15 @@ public class InvoiceService : IInvoiceService
         }
 
         // Generate QuestPDF Document for Delivery Challan (Rule 55 CGST)
+        var branding = await _db.OrganizationBrandings
+            .AsNoTracking()
+            .FirstOrDefaultAsync(b => b.OrganizationId == order.OrganizationId && !b.IsDeleted, ct);
+        var manifestLabel = !string.IsNullOrWhiteSpace(branding?.InvoiceFooterNote)
+            ? branding!.InvoiceFooterNote!
+            : !string.IsNullOrWhiteSpace(order.SellerCompanyName)
+                ? $"{order.SellerCompanyName} — Dispatch & Logistics Manifest"
+                : "Warehouse Dispatch & Logistics Manifest";
+
         byte[] pdfBytes;
         try
         {
@@ -555,7 +573,7 @@ public class InvoiceService : IInvoiceService
                         x.CurrentPageNumber();
                         x.Span(" of ");
                         x.TotalPages();
-                        x.Span(" | Himgiri Warehouse Dispatch & Logistics Manifest");
+                        x.Span($" | {manifestLabel}");
                     });
                 });
             }).GeneratePdf();

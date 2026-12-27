@@ -1,5 +1,6 @@
 using Himgiri.Core.Entities;
 using Himgiri.Core.DTOs;
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -14,5 +15,7 @@ public interface IPaymentGateway
 
     Task<bool> VerifyWebhookSignatureAsync(
         string rawBody,
-        string receivedSignature);
+        string receivedSignature,
+        Guid? organizationId = null,
+        CancellationToken ct = default);
 }

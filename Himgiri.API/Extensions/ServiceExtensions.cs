@@ -23,8 +23,16 @@ public static class ServiceExtensions
 {
     public static IServiceCollection AddDatabase(this IServiceCollection services, IConfiguration config)
     {
-        services.AddDbContext<HimgiriDbContext>(options =>
-            options.UseNpgsql(config.GetConnectionString("DefaultConnection")));
+        services.AddScoped<ITenantContext, TenantContext>();
+        services.AddScoped<TenantConnectionInterceptor>();
+        services.AddMemoryCache();
+        services.AddScoped<ITenantResolverService, TenantResolverService>();
+
+        services.AddDbContext<HimgiriDbContext>((sp, options) =>
+        {
+            options.UseNpgsql(config.GetConnectionString("DefaultConnection"));
+            options.AddInterceptors(sp.GetRequiredService<TenantConnectionInterceptor>());
+        });
         return services;
     }
 
@@ -46,12 +54,14 @@ public static class ServiceExtensions
                     IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key))
                 };
 
-                // Log exactly why a token fails to the console
                 options.Events = new JwtBearerEvents
                 {
                     OnAuthenticationFailed = context =>
                     {
-                        Console.WriteLine($"[AUTH FAILED] {context.Exception.Message}");
+                        var logger = context.HttpContext.RequestServices
+                            .GetRequiredService<ILoggerFactory>()
+                            .CreateLogger("Himgiri.API.Auth");
+                        logger.LogWarning(context.Exception, "JWT authentication failed");
                         return Task.CompletedTask;
                     }
                 };
@@ -59,6 +69,7 @@ public static class ServiceExtensions
 
         services.AddAuthorization(options =>
         {
+            options.AddPolicy("PlatformSuperAdmin", policy => policy.RequireClaim("is_platform_admin", "true"));
             options.AddPolicy("SuperAdmin", policy => policy.RequireRole("SuperAdmin"));
             options.AddPolicy("InventoryOrAdmin", policy => policy.RequireRole("SuperAdmin", "InventoryManager"));
             options.AddPolicy("OrderOrAdmin", policy => policy.RequireRole("SuperAdmin", "OrderManager"));
@@ -168,6 +179,13 @@ public static class ServiceExtensions
         services.AddScoped<IStaffService, StaffService>();
         services.AddScoped<IEmailService, EmailService>();
         services.AddScoped<IOrderNotificationService, OrderNotificationService>();
+        services.AddScoped<IPaymentConfigResolver, PaymentConfigResolver>();
+        services.AddScoped<ITenantOnboardingService, TenantOnboardingService>();
+        services.AddScoped<ITenantSettingsService, TenantSettingsService>();
+        services.AddScoped<IPlatformTenantService, PlatformTenantService>();
+        services.AddScoped<IEmailSettingsService, EmailSettingsService>();
+        services.AddScoped<IVendorSettingsService, VendorSettingsService>();
+        services.AddScoped<IPaymentService, PaymentService>();
 
         // Register Jodo HTTP client and Payment Gateway
         services.AddHttpClient<IPaymentGateway, JodoGatewayService>();

@@ -7,9 +7,16 @@ public class HangfireAuthorizationFilter : IDashboardAuthorizationFilter
     public bool Authorize(DashboardContext context)
     {
         var httpContext = context.GetHttpContext();
+        var user = httpContext.User;
 
-        // In a professional setup, you'd check for SuperAdmin role
-        // For now, we allow access if the user is authenticated (we'll tighten this later)
-        return httpContext.User.Identity?.IsAuthenticated ?? false;
+        if (user.Identity?.IsAuthenticated != true)
+            return false;
+
+        // Strictly restrict background job dashboard to Platform SuperAdmin
+        // (tenant users must never inspect cross-tenant jobs).
+        return string.Equals(
+            user.FindFirst("is_platform_admin")?.Value,
+            "true",
+            StringComparison.OrdinalIgnoreCase);
     }
 }

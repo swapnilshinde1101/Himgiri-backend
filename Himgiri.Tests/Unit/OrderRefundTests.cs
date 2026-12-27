@@ -4,6 +4,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
+using Himgiri.Core.DTOs;
 using Himgiri.Core.Entities;
 using Himgiri.Core.Enums;
 using Himgiri.Core.Interfaces.Services;

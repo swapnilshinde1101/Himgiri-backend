@@ -1,9 +1,13 @@
 using Himgiri.Core.Enums;
+using Himgiri.Core.Interfaces;
 
 namespace Himgiri.Core.Entities;
 
-public class Order : BaseEntity
+public class Order : BaseEntity, ITenantEntity
 {
+    public Guid OrganizationId { get; set; }
+    public Organization Organization { get; set; } = null!;
+
     public string InvoiceNumber { get; set; } = string.Empty; // HG-2026-0001
     public string CustomerName { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
@@ -62,8 +66,9 @@ public class Order : BaseEntity
     public ICollection<OrderStatusHistory> StatusHistories { get; set; } = new List<OrderStatusHistory>();
 }
 
-public class OrderItem : BaseEntity
+public class OrderItem : BaseEntity, ITenantEntity
 {
+    public Guid OrganizationId { get; set; }
     public Guid OrderId { get; set; }
     public Order Order { get; set; } = null!;
 

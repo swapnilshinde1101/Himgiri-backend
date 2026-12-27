@@ -444,6 +444,9 @@ public class GstRateService : IGstRateService
         if (rate == null)
             return JsonModel<GstRateDto>.Error("GST Rate not found.", 404);
 
+        if (rate.OrganizationId == null)
+            return JsonModel<GstRateDto>.Error("Shared statutory GST rates are read-only. Create a tenant custom rate instead.", 403);
+
         if (string.IsNullOrWhiteSpace(request.Name))
             return JsonModel<GstRateDto>.Error("Tax Slab Name is required.", 400);
 
@@ -482,6 +485,9 @@ public class GstRateService : IGstRateService
         var rate = await _repo.GetByIdAsync(id, ct);
         if (rate == null)
             return JsonModel<bool>.Error("GST Rate not found.", 404);
+
+        if (rate.OrganizationId == null)
+            return JsonModel<bool>.Error("Shared statutory GST rates are read-only and cannot be deleted.", 403);
 
         if (await _repo.HasLinkedCategoriesOrItemsAsync(id, ct))
         {

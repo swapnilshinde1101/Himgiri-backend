@@ -14,16 +14,8 @@ public class ExcelService : IExcelService
 {
     static ExcelService()
     {
-        try
-        {
-            // Set EPPlus license to non-commercial
-            ExcelPackage.LicenseContext = OfficeOpenXml.LicenseContext.NonCommercial;
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"[ERROR] Failed to set EPPlus LicenseContext: {ex.Message}");
-            Console.WriteLine(ex.ToString());
-        }
+        // Set EPPlus license to non-commercial (fail fast if initialization ever fails)
+        ExcelPackage.LicenseContext = OfficeOpenXml.LicenseContext.NonCommercial;
     }
 
     public byte[] ExportToExcel<T>(IEnumerable<T> data, string worksheetName)

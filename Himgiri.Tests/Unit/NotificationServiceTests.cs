@@ -21,6 +21,7 @@ namespace Himgiri.Tests.Unit;
 public class NotificationServiceTests : IDisposable
 {
     private readonly SqliteConnection _connection;
+    private readonly TenantContext _tenantContext;
     private readonly HimgiriDbContext _db;
     private readonly IConfiguration _config;
     private readonly IDataProtectionProvider _dataProtectionProvider;
@@ -33,8 +34,17 @@ public class NotificationServiceTests : IDisposable
     public NotificationServiceTests()
     {
         _connection = SqliteDbContextFactory.CreateOpenConnection();
-        _db = SqliteDbContextFactory.CreateContext(_connection);
+        _tenantContext = new TenantContext();
+        _tenantContext.BeginScope(Himgiri.Core.Constants.TenantConstants.DefaultOrganizationId, Himgiri.Core.Constants.TenantConstants.DefaultOrganizationSlug);
+        _db = SqliteDbContextFactory.CreateContext(_connection, _tenantContext);
         _db.Database.EnsureCreated();
+
+        var seededWa = System.Linq.Enumerable.FirstOrDefault(_db.OrganizationWhatsAppConfigs);
+        if (seededWa != null)
+        {
+            seededWa.IsEnabled = true;
+            _db.SaveChanges();
+        }
 
         var inMemorySettings = new Dictionary<string, string?>
         {
@@ -57,7 +67,7 @@ public class NotificationServiceTests : IDisposable
 
         _dataProtectionProvider = new EphemeralDataProtectionProvider();
         _emailService = new EmailService(_db, _config, NullLogger<EmailService>.Instance, _dataProtectionProvider);
-        _whatsAppService = new WhatsAppService(_config, NullLogger<WhatsAppService>.Instance);
+        _whatsAppService = new WhatsAppService(_config, NullLogger<WhatsAppService>.Instance, null, _db, _dataProtectionProvider);
         _invoiceService = new InvoiceService(_db);
 
         _orderService = new OrderService(
@@ -78,6 +88,7 @@ public class NotificationServiceTests : IDisposable
             _whatsAppService,
             _invoiceService,
             _orderService,
+            _tenantContext,
             _config,
             NullLogger<OrderNotificationService>.Instance);
     }
@@ -168,7 +179,7 @@ public class NotificationServiceTests : IDisposable
     [Fact]
     public async Task SendOrderConfirmationAsync_OrderNotFound_Returns404()
     {
-        var result = await _notificationService.SendOrderConfirmationAsync(Guid.NewGuid());
+        var result = await _notificationService.SendOrderConfirmationAsync(Guid.NewGuid(), _db.CurrentOrganizationId);
         Assert.Equal(404, result.StatusCode);
     }
 
@@ -177,7 +188,7 @@ public class NotificationServiceTests : IDisposable
     {
         var order = await CreateTestOrderAsync();
 
-        var result = await _notificationService.SendOrderConfirmationAsync(order.Id);
+        var result = await _notificationService.SendOrderConfirmationAsync(order.Id, order.OrganizationId);
 
         Assert.Equal(200, result.StatusCode);
         Assert.True(result.Data);
@@ -196,7 +207,7 @@ public class NotificationServiceTests : IDisposable
     {
         var order = await CreateTestOrderAsync();
 
-        var result = await _notificationService.SendOrderDispatchedAsync(order.Id);
+        var result = await _notificationService.SendOrderDispatchedAsync(order.Id, order.OrganizationId);
 
         Assert.Equal(200, result.StatusCode);
         Assert.True(result.Data);
@@ -212,11 +223,12 @@ public class NotificationServiceTests : IDisposable
     [Fact]
     public async Task EmailSettingsController_GetSettings_ReturnsDefaultOrExistingConfig()
     {
-        var controller = new EmailSettingsController(_db, _emailService, _dataProtectionProvider);
+        var controller = new EmailSettingsController(new EmailSettingsService(_db, _emailService, _dataProtectionProvider));
 
         var result = await controller.GetSettings(default);
 
-        var okResult = Assert.IsType<OkObjectResult>(result);
+        var okResult = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(200, okResult.StatusCode);
         var jsonModel = Assert.IsType<JsonModel<EmailSettingsDto>>(okResult.Value);
         Assert.NotNull(jsonModel.Data);
         Assert.Equal("smtp.gmail.com", jsonModel.Data.SmtpHost);
@@ -226,7 +238,7 @@ public class NotificationServiceTests : IDisposable
     [Fact]
     public async Task EmailSettingsController_UpdateSettings_UpdatesDbSuccessfully()
     {
-        var controller = new EmailSettingsController(_db, _emailService, _dataProtectionProvider);
+        var controller = new EmailSettingsController(new EmailSettingsService(_db, _emailService, _dataProtectionProvider));
 
         var request = new UpdateEmailSettingsRequest(
             SmtpHost: "smtp.sendgrid.net",
@@ -240,7 +252,8 @@ public class NotificationServiceTests : IDisposable
 
         var result = await controller.UpdateSettings(request, default);
 
-        var okResult = Assert.IsType<OkObjectResult>(result);
+        var okResult = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(200, okResult.StatusCode);
         var jsonModel = Assert.IsType<JsonModel<EmailSettingsDto>>(okResult.Value);
         Assert.NotNull(jsonModel.Data);
         Assert.Equal("smtp.sendgrid.net", jsonModel.Data.SmtpHost);
@@ -252,12 +265,13 @@ public class NotificationServiceTests : IDisposable
     [Fact]
     public async Task EmailSettingsController_TestConnection_RejectsInvalidEmail()
     {
-        var controller = new EmailSettingsController(_db, _emailService, _dataProtectionProvider);
+        var controller = new EmailSettingsController(new EmailSettingsService(_db, _emailService, _dataProtectionProvider));
 
         var request = new TestEmailRequest("invalid-email-format");
         var result = await controller.TestConnection(request, default);
 
-        var badRequest = Assert.IsType<BadRequestObjectResult>(result);
+        var badRequest = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(400, badRequest.StatusCode);
         var jsonModel = Assert.IsType<JsonModel<object>>(badRequest.Value);
         Assert.Contains("valid recipient email", jsonModel.Message);
     }
@@ -285,7 +299,7 @@ public class NotificationServiceTests : IDisposable
     [Fact]
     public async Task SendEmailAsync_ConfiguredWithPrivateHost_IsBlockedAndReturnsFalse()
     {
-        var controller = new EmailSettingsController(_db, _emailService, _dataProtectionProvider);
+        var controller = new EmailSettingsController(new EmailSettingsService(_db, _emailService, _dataProtectionProvider));
         await controller.UpdateSettings(new UpdateEmailSettingsRequest(
             SmtpHost: "10.0.0.9",
             SmtpPort: 587,
@@ -304,7 +318,7 @@ public class NotificationServiceTests : IDisposable
     [Fact]
     public async Task EmailSettingsController_UpdateSettings_EncryptsPasswordAtRest()
     {
-        var controller = new EmailSettingsController(_db, _emailService, _dataProtectionProvider);
+        var controller = new EmailSettingsController(new EmailSettingsService(_db, _emailService, _dataProtectionProvider));
 
         var request = new UpdateEmailSettingsRequest(
             SmtpHost: "smtp.sendgrid.net",

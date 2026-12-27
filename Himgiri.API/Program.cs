@@ -2,7 +2,6 @@ using Himgiri.API.Extensions;
 using Himgiri.API.Middleware;
 using Himgiri.Core.Models;
 using Himgiri.Infrastructure.Data;
-using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Serilog;
 using System.Threading.RateLimiting;
@@ -15,7 +14,12 @@ Log.Logger = new LoggerConfiguration()
     .ReadFrom.Configuration(builder.Configuration)
     .Enrich.FromLogContext()
     .WriteTo.Console()
-    .WriteTo.File("Logs/himgiri-log-.txt", rollingInterval: RollingInterval.Day)
+    .WriteTo.File(
+        "Logs/himgiri-log-.txt",
+        rollingInterval: RollingInterval.Day,
+        fileSizeLimitBytes: 10_485_760,
+        rollOnFileSizeLimit: true,
+        retainedFileCountLimit: 14)
     .CreateLogger();
 
 builder.Host.UseSerilog();
@@ -33,23 +37,45 @@ builder.Services.AddJwtAuth(builder.Configuration);
 builder.Services.AddSwagger();
 builder.Services.AddAppServices(builder.Configuration); // Pass config for Hangfire
 
-// ── Data Protection (used to encrypt secrets stored in the DB, e.g. SMTP password) ──
-builder.Services.AddDataProtection()
-    .SetApplicationName("HimgiriGoods")
-    .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(builder.Environment.ContentRootPath, "App_Data", "keys")));
+// ── Data Protection (persisted in Postgres; encrypted at rest when X.509 certificate is configured) ──
+builder.Services.AddTenantDataProtection(builder.Configuration, builder.Environment);
 
 builder.Services.AddCors(options =>
 {
+    var allowedOrigins = (builder.Configuration["AllowedOrigins"] ?? "http://localhost:5173")
+        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    var baseDomain = builder.Configuration["Saas:BaseDomain"]?.Trim().ToLowerInvariant();
+
     options.AddPolicy("AllowFrontend", policy =>
     {
         policy
-            .WithOrigins(
-                builder.Configuration["AllowedOrigins"] ?? "http://localhost:5173"
-            )
+            .SetIsOriginAllowed(origin =>
+            {
+                if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri)) return false;
+                if (allowedOrigins.Any(o => string.Equals(o, origin, StringComparison.OrdinalIgnoreCase))) return true;
+                if (uri.Host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)) return true;
+                if (!string.IsNullOrWhiteSpace(baseDomain) &&
+                    (string.Equals(uri.Host, baseDomain, StringComparison.OrdinalIgnoreCase) ||
+                     uri.Host.EndsWith($".{baseDomain}", StringComparison.OrdinalIgnoreCase)))
+                {
+                    return true;
+                }
+                return false;
+            })
             .AllowAnyHeader()
-            .AllowAnyMethod();
+            .AllowAnyMethod()
+            .AllowCredentials();
     });
 });
+
+static string BuildTenantRateLimitKey(HttpContext httpContext)
+{
+    var orgId = httpContext.Items["OrganizationId"]?.ToString()
+                ?? httpContext.Request.Headers["X-Tenant-Slug"].FirstOrDefault()
+                ?? "global";
+    var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous";
+    return $"{orgId}:{ip}";
+}
 
 builder.Services.AddRateLimiter(options =>
 {
@@ -73,7 +99,7 @@ builder.Services.AddRateLimiter(options =>
 
     options.AddPolicy("AuthPolicy", httpContext =>
         System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
-            httpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+            BuildTenantRateLimitKey(httpContext),
             _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
             {
                 PermitLimit = 10,
@@ -83,7 +109,7 @@ builder.Services.AddRateLimiter(options =>
 
     options.AddPolicy("OrderCreationPolicy", httpContext =>
         System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
-            httpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+            BuildTenantRateLimitKey(httpContext),
             _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
             {
                 PermitLimit = 15,
@@ -93,7 +119,7 @@ builder.Services.AddRateLimiter(options =>
 
     options.AddPolicy("LookupPolicy", httpContext =>
         System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
-            httpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+            BuildTenantRateLimitKey(httpContext),
             _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
             {
                 PermitLimit = 20,
@@ -103,7 +129,7 @@ builder.Services.AddRateLimiter(options =>
 
     options.AddPolicy("PaymentInitiatePolicy", httpContext =>
         System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
-            httpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+            BuildTenantRateLimitKey(httpContext),
             _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
             {
                 PermitLimit = 15,
@@ -123,12 +149,15 @@ if (app.Environment.IsDevelopment())
 }
 
 // ── Middleware pipeline ──
-app.UseSwagger();
-app.UseSwaggerUI(c =>
+if (app.Environment.IsDevelopment())
 {
-    c.SwaggerEndpoint("/swagger/v1/swagger.json", "Himgiri Goods API v1");
-    c.RoutePrefix = "swagger";
-});
+    app.UseSwagger();
+    app.UseSwaggerUI(c =>
+    {
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "Himgiri Goods API v1");
+        c.RoutePrefix = "swagger";
+    });
+}
 
 app.UseMiddleware<ExceptionMiddleware>();
 app.UseMiddleware<ApiAuditLoggingMiddleware>();
@@ -136,8 +165,9 @@ app.UseMiddleware<ApiAuditLoggingMiddleware>();
 app.UseSerilogRequestLogging(); // Structured request logging
 
 app.UseCors("AllowFrontend");
-app.UseRateLimiter();
 app.UseAuthentication();
+app.UseMiddleware<TenantResolutionMiddleware>();
+app.UseRateLimiter();
 app.UseAuthorization();
 
 // ── Hangfire Dashboard ──

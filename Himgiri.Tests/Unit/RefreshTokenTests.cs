@@ -47,6 +47,15 @@ public class RefreshTokenTests : IDisposable
             IsActive = isActive
         };
         _db.AdminUsers.Add(user);
+        _db.UserOrganizationRoles.Add(new UserOrganizationRole
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            OrganizationId = Himgiri.Core.Constants.TenantConstants.DefaultOrganizationId,
+            Role = user.Role,
+            IsPrimaryAdmin = true,
+            IsActive = true
+        });
         await _db.SaveChangesAsync();
         return user;
     }

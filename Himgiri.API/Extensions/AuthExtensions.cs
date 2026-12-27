@@ -26,4 +26,21 @@ public static class AuthExtensions
     {
         return user.GetUserRole() == AdminRole.SuperAdmin;
     }
+
+    public static Guid GetOrganizationId(this ClaimsPrincipal user)
+    {
+        var orgId = user.FindFirst("org_id")?.Value;
+        return Guid.TryParse(orgId, out var guid) ? guid : Guid.Empty;
+    }
+
+    public static bool IsPlatformSuperAdmin(this ClaimsPrincipal user)
+    {
+        return string.Equals(user.FindFirst("is_platform_admin")?.Value, "true", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static int? GetPermissionVersion(this ClaimsPrincipal user)
+    {
+        var pv = user.FindFirst("pv")?.Value;
+        return int.TryParse(pv, out var version) ? version : null;
+    }
 }

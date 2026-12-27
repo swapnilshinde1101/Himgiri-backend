@@ -29,6 +29,7 @@ public class OrderService : IOrderService
     private readonly IConfiguration? _config;
     private readonly ILogger<OrderService>? _logger;
     private readonly IBackgroundJobClient? _backgroundJobClient;
+    private readonly ITenantContext? _tenantContext;
 
     public OrderService(
         IOrderRepository orderRepo,
@@ -41,7 +42,8 @@ public class OrderService : IOrderService
         ICsvService csvService,
         IConfiguration? config = null,
         ILogger<OrderService>? logger = null,
-        IBackgroundJobClient? backgroundJobClient = null)
+        IBackgroundJobClient? backgroundJobClient = null,
+        ITenantContext? tenantContext = null)
     {
         _orderRepo = orderRepo;
         _itemRepo = itemRepo;
@@ -54,6 +56,7 @@ public class OrderService : IOrderService
         _config = config;
         _logger = logger;
         _backgroundJobClient = backgroundJobClient;
+        _tenantContext = tenantContext;
     }
 
     public async Task<JsonModel<OrderSummaryDto>> CreateOrderAsync(CreateOrderRequest request, CancellationToken ct = default)
@@ -428,7 +431,12 @@ public class OrderService : IOrderService
                 sh.ChangedBy,
                 sh.Note,
                 sh.CreatedAt
-            )).ToList()
+            )).ToList(),
+            order.CustomerGstin,
+            order.SellerGstin,
+            order.SupplyType.ToString(),
+            order.PlaceOfSupply,
+            order.PlaceOfSupplyCode
         );
 
         return JsonModel<OrderDetailDto>.Success(dto);
@@ -572,7 +580,8 @@ public class OrderService : IOrderService
         {
             try
             {
-                _backgroundJobClient?.Enqueue<IOrderNotificationService>(s => s.SendOrderDispatchedAsync(order.Id, CancellationToken.None));
+                var orderOrgId = order.OrganizationId;
+                _backgroundJobClient?.Enqueue<IOrderNotificationService>(s => s.SendOrderDispatchedAsync(order.Id, orderOrgId, CancellationToken.None));
             }
             catch (Exception ex)
             {
@@ -583,7 +592,8 @@ public class OrderService : IOrderService
         {
             try
             {
-                _backgroundJobClient?.Enqueue<IOrderNotificationService>(s => s.SendOrderCancelledAsync(order.Id, request.Note ?? "Order Cancelled", CancellationToken.None));
+                var orderOrgId = order.OrganizationId;
+                _backgroundJobClient?.Enqueue<IOrderNotificationService>(s => s.SendOrderCancelledAsync(order.Id, orderOrgId, request.Note ?? "Order Cancelled", CancellationToken.None));
             }
             catch (Exception ex)
             {
@@ -935,6 +945,35 @@ public class OrderService : IOrderService
 
     public async Task CancelStalePendingOrdersAsync(CancellationToken ct = default)
     {
+        // When invoked by Hangfire with no HTTP tenant scope, iterate active tenants explicitly
+        // so every update executes inside a strict per-tenant isolation boundary.
+        if (_db.CurrentOrganizationId == Guid.Empty && !_db.IsPlatformBypass && _tenantContext != null)
+        {
+            List<Guid> activeOrgIds;
+            using (_tenantContext.BeginPlatformScope())
+            {
+                activeOrgIds = await _db.Organizations
+                    .AsNoTracking()
+                    .Where(o => o.IsActive && !o.IsDeleted && o.Status != OrganizationStatus.Suspended)
+                    .Select(o => o.Id)
+                    .ToListAsync(ct);
+            }
+
+            foreach (var orgId in activeOrgIds)
+            {
+                using (_tenantContext.BeginScope(orgId))
+                {
+                    await CancelStalePendingOrdersForCurrentTenantAsync(ct);
+                }
+            }
+            return;
+        }
+
+        await CancelStalePendingOrdersForCurrentTenantAsync(ct);
+    }
+
+    private async Task CancelStalePendingOrdersForCurrentTenantAsync(CancellationToken ct)
+    {
         var cutoff = DateTime.UtcNow.AddDays(-2); // 48 hours ago
         var staleOrders = await _db.Orders
             .Where(o => o.Status == OrderStatus.Pending &&
@@ -956,6 +995,7 @@ public class OrderService : IOrderService
             var history = new OrderStatusHistory
             {
                 Id = Guid.NewGuid(),
+                OrganizationId = order.OrganizationId,
                 OrderId = order.Id,
                 FromStatus = OrderStatus.Pending,
                 ToStatus = OrderStatus.Cancelled,
@@ -1043,8 +1083,12 @@ public class OrderService : IOrderService
         using var transaction = await _db.Database.BeginTransactionAsync(ct);
         try
         {
-            var orderExists = await _db.Orders.AnyAsync(o => o.Id == orderId && !o.IsDeleted, ct);
-            if (!orderExists)
+            var orderOrgId = await _db.Orders
+                .Where(o => o.Id == orderId && !o.IsDeleted)
+                .Select(o => (Guid?)o.OrganizationId)
+                .FirstOrDefaultAsync(ct);
+
+            if (!orderOrgId.HasValue)
             {
                 await transaction.RollbackAsync(ct);
                 return JsonModel<bool>.Error("Order not found.", 404);
@@ -1098,7 +1142,8 @@ public class OrderService : IOrderService
             // Enqueue automated order confirmation & invoice notification in background
             try
             {
-                _backgroundJobClient?.Enqueue<IOrderNotificationService>(s => s.SendOrderConfirmationAsync(orderId, CancellationToken.None));
+                var targetOrgId = orderOrgId.Value;
+                _backgroundJobClient?.Enqueue<IOrderNotificationService>(s => s.SendOrderConfirmationAsync(orderId, targetOrgId, CancellationToken.None));
             }
             catch (Exception ex)
             {
@@ -1127,6 +1172,19 @@ public class OrderService : IOrderService
         return await _db.Orders
             .Include(o => o.Items)
             .FirstOrDefaultAsync(o => o.Id == orderId && !o.IsDeleted, ct);
+    }
+
+    public async Task<Guid?> ResolveWebhookOwnerOrgIdAsync(string jodoOrderId, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(jodoOrderId))
+            return null;
+
+        return await _db.Orders
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(o => o.JodoPaymentId == jodoOrderId && !o.IsDeleted)
+            .Select(o => (Guid?)o.OrganizationId)
+            .FirstOrDefaultAsync(ct);
     }
 
     public async Task SaveJodoOrderIdAsync(Guid orderId, string jodoOrderId, CancellationToken ct = default)
@@ -1258,8 +1316,9 @@ public class OrderService : IOrderService
     private string ComputeOrderAccessSignature(Guid orderId, long expiryUnix)
     {
         var secret = _config?["Jwt:Key"] ?? throw new InvalidOperationException("JWT Key not configured");
+        var orgId = _db.CurrentOrganizationId;
         using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(secret));
-        var hash = hmac.ComputeHash(Encoding.UTF8.GetBytes($"order_lookup_{orderId}_{expiryUnix}"));
+        var hash = hmac.ComputeHash(Encoding.UTF8.GetBytes($"order_lookup_{orgId}_{orderId}_{expiryUnix}"));
         return Convert.ToHexString(hash).ToLowerInvariant();
     }
 }

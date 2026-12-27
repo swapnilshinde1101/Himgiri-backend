@@ -1,4 +1,5 @@
 CREATE OR REPLACE FUNCTION usp_GetGradesPaged(
+    p_OrganizationId UUID,
     p_SearchTerm VARCHAR,
     p_PageNumber INT,
     p_PageSize INT
@@ -14,6 +15,10 @@ RETURNS TABLE (
     "TotalCount" INT
 ) AS $$
 BEGIN
+    IF p_OrganizationId IS NULL THEN
+        RAISE EXCEPTION 'p_OrganizationId is required for usp_GetGradesPaged';
+    END IF;
+
     RETURN QUERY
     WITH FilteredGrades AS (
         SELECT 
@@ -26,7 +31,8 @@ BEGIN
             g."CreatedAt" as f_CreatedAt,
             COUNT(*) OVER()::INT as f_TotalCount
         FROM "Grades" g
-        WHERE g."IsDeleted" = FALSE
+        WHERE g."OrganizationId" = p_OrganizationId
+          AND g."IsDeleted" = FALSE
           AND (p_SearchTerm IS NULL OR p_SearchTerm = '' 
                OR g."Name" ILIKE '%' || p_SearchTerm || '%' 
                OR g."ShortName" ILIKE '%' || p_SearchTerm || '%')

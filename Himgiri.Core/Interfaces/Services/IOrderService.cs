@@ -22,16 +22,10 @@ public interface IOrderService
     Task<bool> VerifyOrderAccessAsync(Guid id, string mobile, string pincode, CancellationToken ct = default);
     Task<Himgiri.Core.Entities.Order?> GetOrderForPaymentAsync(Guid orderId, CancellationToken ct = default);
     Task SaveJodoOrderIdAsync(Guid orderId, string jodoOrderId, CancellationToken ct = default);
+    Task<Guid?> ResolveWebhookOwnerOrgIdAsync(string jodoOrderId, CancellationToken ct = default);
     Task<JsonModel<bool>> ConfirmPaymentByInvoiceAsync(string invoiceNumber, string jodoOrderId, decimal paidAmount, CancellationToken ct = default);
     Task<JsonModel<OrderLookupDto>> GetOrderLookupAsync(Guid orderId, CancellationToken ct = default);
     Task<JsonModel<BulkOrderStatusResultDto>> BulkUpdateOrderStatusAsync(BulkOrderStatusRequest request, string changedBy, CancellationToken ct = default);
     string GenerateOrderAccessToken(Guid orderId);
     bool VerifyOrderAccessToken(Guid orderId, string token);
 }
-
-// Support DTO records needed for requests:
-public record OrderStatusDto(Himgiri.Core.Enums.OrderStatus ToStatus, string? Note);
-public record BulkOrderStatusRequest(List<Guid> OrderIds, Himgiri.Core.Enums.OrderStatus ToStatus, string? Note);
-public record BulkOrderStatusResultDto(int UpdatedCount, int SkippedCount, List<string> UpdatedInvoices, List<string> SkippedReasons);
-public record AddOrderNoteRequest(string Note);
-public record ProcessRefundRequest(string Reason);

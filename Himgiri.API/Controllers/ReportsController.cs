@@ -1,6 +1,3 @@
-using System;
-using System.Threading;
-using System.Threading.Tasks;
 using Himgiri.API.Attributes;
 using Himgiri.Core.Interfaces.Services;
 using Himgiri.Core.Security;
@@ -9,10 +6,9 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Himgiri.API.Controllers;
 
-[ApiController]
 [Route("api/reports")]
 [Authorize(Policy = "AnyAdmin")]
-public class ReportsController : ControllerBase
+public class ReportsController : BaseController
 {
     private readonly IReportService _reportService;
 
@@ -27,8 +23,8 @@ public class ReportsController : ControllerBase
     [HttpGet("accounts/summary")]
     [RequirePermission(Permissions.ReportsAccounts)]
     public async Task<IActionResult> GetAccountSummary(
-        [FromQuery] DateTime? startDate, 
-        [FromQuery] DateTime? endDate, 
+        [FromQuery] DateTime? startDate,
+        [FromQuery] DateTime? endDate,
         CancellationToken ct)
     {
         var result = await _reportService.GetAccountReportSummaryAsync(startDate, endDate, ct);
@@ -50,7 +46,6 @@ public class ReportsController : ControllerBase
     /// Gets real staff user directory and a live chronological activity audit trail (SuperAdmin only).
     /// </summary>
     [HttpGet("staff/activity")]
-    [Authorize(Policy = "AnyAdmin")]
     [RequirePermission(Permissions.ReportsStaffAudit)]
     public async Task<IActionResult> GetStaffActivity([FromQuery] int limit = 50, CancellationToken ct = default)
     {

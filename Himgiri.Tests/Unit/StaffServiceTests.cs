@@ -24,12 +24,29 @@ public class StaffServiceTests : IDisposable
         _db = SqliteDbContextFactory.CreateContext(_connection);
         _db.Database.EnsureCreated();
 
-        // Clear existing admin users and refresh tokens for test isolation
+        // Clear existing admin users, memberships, and refresh tokens for test isolation
         _db.RefreshTokens.RemoveRange(_db.RefreshTokens);
+        _db.UserOrganizationRoles.RemoveRange(_db.UserOrganizationRoles);
         _db.AdminUsers.RemoveRange(_db.AdminUsers);
         _db.SaveChanges();
 
         _staffService = new StaffService(_db);
+    }
+
+    private UserOrganizationRole SeedMembership(AdminUser user)
+    {
+        var membership = new UserOrganizationRole
+        {
+            UserId = user.Id,
+            OrganizationId = _db.CurrentOrganizationId,
+            Role = user.Role,
+            CustomPermissions = user.CustomPermissions,
+            IsPrimaryAdmin = user.Role == AdminRole.SuperAdmin,
+            IsActive = user.IsActive,
+            IsDeleted = user.IsDeleted
+        };
+        _db.UserOrganizationRoles.Add(membership);
+        return membership;
     }
 
     [Fact]
@@ -141,6 +158,7 @@ public class StaffServiceTests : IDisposable
             IsActive = true
         };
         _db.AdminUsers.Add(admin);
+        SeedMembership(admin);
         await _db.SaveChangesAsync();
 
         var request = new UpdateStaffRoleRequest(AdminRole.InventoryManager);
@@ -170,6 +188,7 @@ public class StaffServiceTests : IDisposable
             IsActive = true
         };
         _db.AdminUsers.Add(soleSuperAdmin);
+        SeedMembership(soleSuperAdmin);
         await _db.SaveChangesAsync();
 
         var request = new UpdateStaffRoleRequest(AdminRole.OrderManager);
@@ -197,6 +216,7 @@ public class StaffServiceTests : IDisposable
             IsActive = true
         };
         _db.AdminUsers.Add(admin);
+        SeedMembership(admin);
         await _db.SaveChangesAsync();
 
         var request = new UpdateStaffStatusRequest(IsActive: false);
@@ -246,6 +266,8 @@ public class StaffServiceTests : IDisposable
         };
 
         _db.AdminUsers.AddRange(caller, target);
+        SeedMembership(caller);
+        SeedMembership(target);
         _db.RefreshTokens.Add(token);
         await _db.SaveChangesAsync();
 
@@ -279,6 +301,7 @@ public class StaffServiceTests : IDisposable
             LockoutEnd = DateTime.UtcNow.AddMinutes(15)
         };
         _db.AdminUsers.Add(user);
+        SeedMembership(user);
         await _db.SaveChangesAsync();
 
         var request = new ResetStaffPasswordRequest("NewSecurePassword999!");
@@ -313,6 +336,7 @@ public class StaffServiceTests : IDisposable
             LockoutEnd = DateTime.UtcNow.AddMinutes(15)
         };
         _db.AdminUsers.Add(user);
+        SeedMembership(user);
         await _db.SaveChangesAsync();
 
         // Act
@@ -340,6 +364,7 @@ public class StaffServiceTests : IDisposable
             IsActive = true
         };
         _db.AdminUsers.Add(admin);
+        SeedMembership(admin);
         await _db.SaveChangesAsync();
 
         // Act
@@ -366,6 +391,7 @@ public class StaffServiceTests : IDisposable
             IsActive = true
         };
         _db.AdminUsers.Add(targetUser);
+        SeedMembership(targetUser);
 
         var activeToken = new RefreshToken
         {
@@ -395,9 +421,9 @@ public class StaffServiceTests : IDisposable
         Assert.Contains(Himgiri.Core.Security.Permissions.StockInward, result.Data.CustomPermissions);
         Assert.Contains(Himgiri.Core.Security.Permissions.StockAdjust, result.Data.CustomPermissions);
 
-        var updatedUser = _db.AdminUsers.First(u => u.Id == targetUserId);
-        Assert.NotNull(updatedUser.CustomPermissions);
-        Assert.Contains(Himgiri.Core.Security.Permissions.StockInward, updatedUser.CustomPermissions);
+        var updatedMembership = _db.UserOrganizationRoles.First(m => m.UserId == targetUserId && m.OrganizationId == _db.CurrentOrganizationId);
+        Assert.NotNull(updatedMembership.CustomPermissions);
+        Assert.Contains(Himgiri.Core.Security.Permissions.StockInward, updatedMembership.CustomPermissions);
 
         var token = _db.RefreshTokens.First(rt => rt.UserId == targetUserId);
         Assert.NotNull(token.RevokedAt);
@@ -420,6 +446,7 @@ public class StaffServiceTests : IDisposable
             IsActive = true
         };
         _db.AdminUsers.Add(targetUser);
+        SeedMembership(targetUser);
         await _db.SaveChangesAsync();
 
         var request = new UpdateStaffPermissionsRequest(Permissions: null);
@@ -431,9 +458,9 @@ public class StaffServiceTests : IDisposable
         Assert.Equal(200, result.StatusCode);
         Assert.NotNull(result.Data);
         Assert.Null(result.Data.CustomPermissions);
-        var updatedUser = _db.AdminUsers.First(u => u.Id == targetUserId);
-        Assert.Null(updatedUser.CustomPermissions);
-        var effective = updatedUser.GetEffectivePermissions();
+        var updatedMembership = _db.UserOrganizationRoles.First(m => m.UserId == targetUserId && m.OrganizationId == _db.CurrentOrganizationId);
+        Assert.Null(updatedMembership.CustomPermissions);
+        var effective = updatedMembership.GetEffectivePermissions();
         Assert.Contains(Himgiri.Core.Security.Permissions.OrdersView, effective);
     }
 
@@ -452,6 +479,7 @@ public class StaffServiceTests : IDisposable
             IsActive = true
         };
         _db.AdminUsers.Add(admin);
+        SeedMembership(admin);
         await _db.SaveChangesAsync();
 
         var request = new UpdateStaffPermissionsRequest(

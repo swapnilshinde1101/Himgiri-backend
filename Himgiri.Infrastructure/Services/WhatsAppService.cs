@@ -4,7 +4,12 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Himgiri.Core.Constants;
 using Himgiri.Core.Interfaces.Services;
+using Himgiri.Core.Security;
+using Himgiri.Infrastructure.Data;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -15,30 +20,31 @@ public class WhatsAppService : IWhatsAppService
     private readonly IConfiguration _config;
     private readonly ILogger<WhatsAppService> _logger;
     private readonly HttpClient _httpClient;
+    private readonly HimgiriDbContext? _db;
+    private readonly IDataProtector? _apiKeyProtector;
 
-    public WhatsAppService(IConfiguration config, ILogger<WhatsAppService> logger, HttpClient? httpClient = null)
+    public WhatsAppService(
+        IConfiguration config,
+        ILogger<WhatsAppService> logger,
+        HttpClient? httpClient = null,
+        HimgiriDbContext? db = null,
+        IDataProtectionProvider? dataProtectionProvider = null)
     {
         _config = config;
         _logger = logger;
         _httpClient = httpClient ?? new HttpClient();
+        _db = db;
+        _apiKeyProtector = dataProtectionProvider?.CreateProtector(DataProtectionPurposes.WhatsAppApiKey);
     }
 
     public async Task<bool> SendWhatsAppMessageAsync(
-        string mobileNumber, 
-        string messageText, 
+        string mobileNumber,
+        string messageText,
         CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(mobileNumber))
         {
             _logger.LogWarning("WhatsApp recipient mobile number is empty. Skipping delivery.");
-            return false;
-        }
-
-        var enabledStr = _config["WhatsApp:Enabled"];
-        bool isEnabled = !bool.TryParse(enabledStr, out var en) || en;
-        if (!isEnabled)
-        {
-            _logger.LogInformation("[Notification:WhatsApp:Disabled] WhatsApp service is disabled in configuration.");
             return false;
         }
 
@@ -53,13 +59,16 @@ public class WhatsAppService : IWhatsAppService
             normalizedPhone = "+" + normalizedPhone;
         }
 
-        var provider = _config["WhatsApp:Provider"] ?? "Simulated";
-        var apiUrl = _config["WhatsApp:ApiUrl"];
-        var apiKey = _config["WhatsApp:ApiKey"];
+        var (isEnabled, provider, apiUrl, apiKey) = await ResolveSettingsAsync(ct);
+        if (!isEnabled)
+        {
+            _logger.LogInformation("[Notification:WhatsApp:Disabled] WhatsApp service is disabled for active organization.");
+            return false;
+        }
 
         bool isSimulated = provider.Equals("Simulated", StringComparison.OrdinalIgnoreCase) ||
-                           string.IsNullOrWhiteSpace(apiUrl) || 
-                           string.IsNullOrWhiteSpace(apiKey) || 
+                           string.IsNullOrWhiteSpace(apiUrl) ||
+                           string.IsNullOrWhiteSpace(apiKey) ||
                            apiKey.Contains("YOUR_WHATSAPP");
 
         if (isSimulated)
@@ -100,5 +109,48 @@ public class WhatsAppService : IWhatsAppService
             _logger.LogWarning(ex, "[Notification:WhatsApp:Error] Failed to dispatch WhatsApp message to {Recipient}: {Message}", normalizedPhone, ex.Message);
             return false;
         }
+    }
+
+    private async Task<(bool IsEnabled, string Provider, string? ApiUrl, string? ApiKey)> ResolveSettingsAsync(CancellationToken ct)
+    {
+        if (_db != null && _db.CurrentOrganizationId != Guid.Empty)
+        {
+            var cfg = await _db.OrganizationWhatsAppConfigs
+                .AsNoTracking()
+                .FirstOrDefaultAsync(c => !c.IsDeleted, ct);
+
+            if (cfg != null)
+            {
+                string? decryptedKey = null;
+                if (!string.IsNullOrWhiteSpace(cfg.ApiKeyEncrypted) && _apiKeyProtector != null)
+                {
+                    try
+                    {
+                        decryptedKey = _apiKeyProtector.Unprotect(cfg.ApiKeyEncrypted);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "Could not decrypt WhatsApp API key for org {OrgId}.", _db.CurrentOrganizationId);
+                    }
+                }
+
+                return (cfg.IsEnabled, cfg.Provider, cfg.ApiUrl, decryptedKey);
+            }
+        }
+
+        // Only fall back to appsettings.json for Tenant #1 (or when explicitly enabled) so new tenants
+        // never inherit another tenant's WhatsApp account silently.
+        var allowFallback = _db == null
+                            || _db.CurrentOrganizationId == TenantConstants.DefaultOrganizationId
+                            || (bool.TryParse(_config["WhatsApp:AllowPlatformFallback"], out var fb) && fb);
+
+        if (!allowFallback)
+        {
+            return (true, "Simulated", null, null);
+        }
+
+        var enabledStr = _config["WhatsApp:Enabled"];
+        bool isEnabled = !bool.TryParse(enabledStr, out var en) || en;
+        return (isEnabled, _config["WhatsApp:Provider"] ?? "Simulated", _config["WhatsApp:ApiUrl"], _config["WhatsApp:ApiKey"]);
     }
 }

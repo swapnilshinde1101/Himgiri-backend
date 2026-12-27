@@ -7,7 +7,7 @@ namespace Himgiri.Core.Interfaces.Services;
 
 public interface IOrderNotificationService
 {
-    Task<JsonModel<bool>> SendOrderConfirmationAsync(Guid orderId, CancellationToken ct = default);
-    Task<JsonModel<bool>> SendOrderDispatchedAsync(Guid orderId, CancellationToken ct = default);
-    Task<JsonModel<bool>> SendOrderCancelledAsync(Guid orderId, string reason, CancellationToken ct = default);
+    Task<JsonModel<bool>> SendOrderConfirmationAsync(Guid orderId, Guid organizationId, CancellationToken ct = default);
+    Task<JsonModel<bool>> SendOrderDispatchedAsync(Guid orderId, Guid organizationId, CancellationToken ct = default);
+    Task<JsonModel<bool>> SendOrderCancelledAsync(Guid orderId, Guid organizationId, string reason, CancellationToken ct = default);
 }

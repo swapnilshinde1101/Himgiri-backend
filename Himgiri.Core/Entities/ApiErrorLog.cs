@@ -2,6 +2,9 @@ namespace Himgiri.Core.Entities;
 
 public class ApiErrorLog : BaseEntity
 {
+    // Nullable so pre-auth and platform-level errors can also be logged.
+    public Guid? OrganizationId { get; set; }
+
     public string RequestType { get; set; } = string.Empty; // GET, POST, etc.
     public string Url { get; set; } = string.Empty;
     public string? Payload { get; set; }      // Masked request body
