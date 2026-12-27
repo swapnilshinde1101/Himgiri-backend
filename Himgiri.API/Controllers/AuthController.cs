@@ -110,6 +110,24 @@ public class AuthController : BaseController
         }
     }
 
+    [HttpPost("change-password")]
+    [Authorize]
+    [EnableRateLimiting("AuthPolicy")]
+    public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest request, CancellationToken ct)
+    {
+        var userIdClaim = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        if (!Guid.TryParse(userIdClaim, out var userId))
+            return ErrorResponse("Invalid authentication token.", 401);
+
+        var result = await _authService.ChangePasswordAsync(userId, request, ct);
+        if (result.StatusCode == 200)
+        {
+            RefreshTokenCookieHelper.ClearRefreshTokenCookie(Request, Response, _config, _env);
+        }
+
+        return StatusCode(result.StatusCode, result);
+    }
+
     /// <summary>
     /// Checks if the current token is valid and the server is alive.
     /// </summary>

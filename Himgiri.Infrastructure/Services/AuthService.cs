@@ -346,6 +346,44 @@ public class AuthService : IAuthService
         }
     }
 
+    public async Task<Himgiri.Core.Models.JsonModel<bool>> ChangePasswordAsync(
+        Guid userId,
+        ChangePasswordRequest request,
+        CancellationToken ct = default)
+    {
+        if (userId == Guid.Empty)
+            return Himgiri.Core.Models.JsonModel<bool>.Error("Invalid user context.", 401);
+
+        if (string.IsNullOrWhiteSpace(request.CurrentPassword))
+            return Himgiri.Core.Models.JsonModel<bool>.Error("Current password is required.", 400);
+
+        if (string.IsNullOrWhiteSpace(request.NewPassword) || request.NewPassword.Length < 8)
+            return Himgiri.Core.Models.JsonModel<bool>.Error("New password must be at least 8 characters.", 400);
+
+        var user = await _db.AdminUsers
+            .FirstOrDefaultAsync(u => u.Id == userId && !u.IsDeleted && u.IsActive, ct);
+
+        if (user is null)
+            return Himgiri.Core.Models.JsonModel<bool>.Error("Account not found or inactive.", 404);
+
+        if (!BCrypt.Net.BCrypt.Verify(request.CurrentPassword, user.PasswordHash))
+            return Himgiri.Core.Models.JsonModel<bool>.Error("Current password is incorrect.", 400);
+
+        if (string.Equals(request.CurrentPassword, request.NewPassword, StringComparison.Ordinal))
+            return Himgiri.Core.Models.JsonModel<bool>.Error("New password must be different from your current password.", 400);
+
+        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword, workFactor: 11);
+        user.PermissionVersion++;
+        user.AccessFailedCount = 0;
+        user.LockoutEnd = null;
+        user.UpdatedAt = DateTime.UtcNow;
+
+        // Revokes all active refresh tokens and saves the updated user in one SaveChangesAsync call.
+        await RevokeAllRefreshTokensForUserAsync(user.Id, ct);
+
+        return Himgiri.Core.Models.JsonModel<bool>.Success(true, "Password changed successfully. Please sign in again.");
+    }
+
     private async Task RevokeAllRefreshTokensForUserAsync(Guid userId, CancellationToken ct)
     {
         var activeTokens = await _db.RefreshTokens

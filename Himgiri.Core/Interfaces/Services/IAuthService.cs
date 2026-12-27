@@ -10,4 +10,5 @@ public interface IAuthService
     Task<RefreshTokenResponse?> RefreshAsync(string refreshToken, CancellationToken ct = default);
     Task<LoginResponse?> SwitchOrganizationAsync(Guid userId, Guid targetOrganizationId, CancellationToken ct = default, Guid? impersonatedByUserId = null);
     Task RevokeRefreshTokenAsync(string refreshToken, CancellationToken ct = default);
+    Task<Core.Models.JsonModel<bool>> ChangePasswordAsync(Guid userId, ChangePasswordRequest request, CancellationToken ct = default);
 }

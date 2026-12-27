@@ -16,6 +16,8 @@ public record OrganizationSummaryDto(
 
 public record SwitchOrganizationRequest(Guid OrganizationId);
 
+public record ChangePasswordRequest(string CurrentPassword, string NewPassword);
+
 public record LoginResponse(
     string Token,
     string RefreshToken,
