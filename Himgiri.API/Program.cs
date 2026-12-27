@@ -2,7 +2,6 @@ using Himgiri.API.Extensions;
 using Himgiri.API.Middleware;
 using Himgiri.Core.Models;
 using Himgiri.Infrastructure.Data;
-using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Serilog;
 using System.Threading.RateLimiting;
@@ -38,10 +37,8 @@ builder.Services.AddJwtAuth(builder.Configuration);
 builder.Services.AddSwagger();
 builder.Services.AddAppServices(builder.Configuration); // Pass config for Hangfire
 
-// ── Data Protection (persisted in Postgres so encrypted DB secrets survive restarts and multi-instance deploys) ──
-builder.Services.AddDataProtection()
-    .SetApplicationName("HimgiriGoods")
-    .PersistKeysToDbContext<HimgiriDbContext>();
+// ── Data Protection (persisted in Postgres; encrypted at rest when X.509 certificate is configured) ──
+builder.Services.AddTenantDataProtection(builder.Configuration, builder.Environment);
 
 builder.Services.AddCors(options =>
 {
