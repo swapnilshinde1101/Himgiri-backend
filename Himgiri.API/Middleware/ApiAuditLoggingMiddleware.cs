@@ -1,16 +1,16 @@
 using System.Text;
-using System.Text.Json;
 using System.Text.RegularExpressions;
+using Himgiri.API.Extensions;
 using Himgiri.Core.Entities;
 using Himgiri.Core.Interfaces.Repositories;
-using Himgiri.API.Extensions;
-
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Himgiri.API.Middleware;
 
 public partial class ApiAuditLoggingMiddleware
 {
+    public const int MaxLoggedBodyLength = 16_384;
+
     private readonly RequestDelegate _next;
     private readonly IServiceScopeFactory _scopeFactory;
 
@@ -22,11 +22,21 @@ public partial class ApiAuditLoggingMiddleware
 
     public async Task InvokeAsync(HttpContext context)
     {
-        // 1. Buffer the request
-        context.Request.EnableBuffering();
-        var requestBody = await ReadRequestBody(context.Request);
+        var shouldBufferRequest = ShouldBufferBody(context.Request.ContentType);
+        string? requestBody = null;
 
-        // 2. Capture the original response stream
+        if (shouldBufferRequest)
+        {
+            context.Request.EnableBuffering();
+            requestBody = await ReadBoundedStreamAsync(context.Request.Body, MaxLoggedBodyLength);
+            context.Request.Body.Position = 0;
+        }
+        else if (context.Request.ContentLength > 0)
+        {
+            requestBody = $"[omitted content-type: {context.Request.ContentType}]";
+        }
+
+        // Capture response body for error logging without replacing stream unnecessarily on binary responses later
         var originalResponseBodyStream = context.Response.Body;
         using var responseBody = new MemoryStream();
         context.Response.Body = responseBody;
@@ -35,29 +45,28 @@ public partial class ApiAuditLoggingMiddleware
         {
             await _next(context);
 
-            // 3. Log if it's an error (400+)
             if (context.Response.StatusCode >= 400)
             {
-                var responseText = await ReadResponseBody(context.Response);
+                var responseText = ShouldBufferBody(context.Response.ContentType)
+                    ? await ReadBoundedStreamAsync(responseBody, MaxLoggedBodyLength)
+                    : $"[omitted content-type: {context.Response.ContentType}]";
                 await SaveLogInIsolatedScope(context, requestBody, responseText);
             }
         }
         catch (Exception ex)
         {
-            // 4. Log unhandled exceptions
             await SaveLogInIsolatedScope(context, requestBody, null, ex);
             throw; // Re-throw for ExceptionMiddleware to handle
         }
         finally
         {
-            // 5. Copy the captured response back to the original stream
             responseBody.Position = 0;
             await responseBody.CopyToAsync(originalResponseBodyStream);
             context.Response.Body = originalResponseBodyStream;
         }
     }
 
-    private async Task SaveLogInIsolatedScope(HttpContext context, string requestBody, string? responseText, Exception? ex = null)
+    private async Task SaveLogInIsolatedScope(HttpContext context, string? requestBody, string? responseText, Exception? ex = null)
     {
         try
         {
@@ -67,20 +76,22 @@ public partial class ApiAuditLoggingMiddleware
             using var scope = _scopeFactory.CreateScope();
             var logRepo = scope.ServiceProvider.GetRequiredService<IApiErrorLogRepository>();
 
+            var orgId = ResolveOrganizationId(context);
+            var safeQuery = MaskQuerySecrets(context.Request.QueryString.ToString());
+
             var log = new ApiErrorLog
             {
+                OrganizationId = orgId,
                 RequestType = context.Request.Method,
-                Url = context.Request.Path + context.Request.QueryString,
-                QueryParams = context.Request.QueryString.ToString(),
+                Url = context.Request.Path + safeQuery,
+                QueryParams = safeQuery,
                 IpAddress = context.Connection.RemoteIpAddress?.ToString(),
                 UserAgent = context.Request.Headers["User-Agent"].FirstOrDefault(),
                 ResponseCode = context.Response.StatusCode,
                 Payload = MaskSensitiveData(requestBody),
-                Response = responseText,
-                
+                Response = MaskSensitiveData(responseText),
                 UserId = context.User.GetUserId() != Guid.Empty ? context.User.GetUserId() : null,
                 UserEmail = context.User.GetUserEmail(),
-                
                 ExceptionMessage = ex?.Message,
                 StackTrace = ex?.StackTrace
             };
@@ -93,33 +104,77 @@ public partial class ApiAuditLoggingMiddleware
         }
     }
 
-    private string MaskSensitiveData(string content)
+    private static Guid? ResolveOrganizationId(HttpContext context)
+    {
+        if (context.Items.TryGetValue("OrganizationId", out var itemVal))
+        {
+            if (itemVal is Guid guid && guid != Guid.Empty) return guid;
+            if (Guid.TryParse(itemVal?.ToString(), out var parsed) && parsed != Guid.Empty) return parsed;
+        }
+
+        var orgClaim = context.User.FindFirst("org_id")?.Value;
+        return Guid.TryParse(orgClaim, out var claimOrgId) && claimOrgId != Guid.Empty ? claimOrgId : null;
+    }
+
+    private static bool ShouldBufferBody(string? contentType)
+    {
+        if (string.IsNullOrWhiteSpace(contentType)) return true;
+        if (contentType.StartsWith("multipart/", StringComparison.OrdinalIgnoreCase)) return false;
+        if (contentType.StartsWith("application/octet-stream", StringComparison.OrdinalIgnoreCase)) return false;
+        if (contentType.StartsWith("application/pdf", StringComparison.OrdinalIgnoreCase)) return false;
+        if (contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)) return false;
+        return true;
+    }
+
+    public static string? MaskSensitiveData(string? content)
     {
         if (string.IsNullOrWhiteSpace(content)) return content;
-        
-        // Mask passwords in JSON
-        var masked = PasswordRegex().Replace(content, "\"password\":\"********\"");
-        return masked;
+
+        var masked = SensitiveJsonFieldRegex().Replace(content, "\"$1\":\"********\"");
+        return masked.Length > MaxLoggedBodyLength
+            ? masked[..MaxLoggedBodyLength] + "...[truncated]"
+            : masked;
     }
 
-    [GeneratedRegex(@"""password""\s*:\s*""(?:[^""\\]|\\.)*""", RegexOptions.IgnoreCase)]
-    private static partial Regex PasswordRegex();
-
-    private async Task<string> ReadRequestBody(HttpRequest request)
+    public static string MaskQuerySecrets(string queryString)
     {
-        request.Body.Position = 0;
-        using var reader = new StreamReader(request.Body, Encoding.UTF8, leaveOpen: true);
-        var body = await reader.ReadToEndAsync();
-        request.Body.Position = 0;
-        return body;
+        if (string.IsNullOrWhiteSpace(queryString)) return queryString;
+        return SensitiveQueryParamRegex().Replace(queryString, "$1=********");
     }
 
-    private async Task<string> ReadResponseBody(HttpResponse response)
+    // Matches password/adminPassword/smtpPassword/currentPassword/newPassword, apiKey, webhookSecret,
+    // clientSecret, secret, token, accessToken, refreshToken, bearer, and authorization JSON fields.
+    [GeneratedRegex(
+        @"""(password|adminPassword|smtpPassword|currentPassword|newPassword|apiKey|webhookSecret|clientSecret|secret|token|accessToken|refreshToken|authorization|bearer)""\s*:\s*""(?:[^""\\]|\\.)*""",
+        RegexOptions.IgnoreCase)]
+    private static partial Regex SensitiveJsonFieldRegex();
+
+    [GeneratedRegex(@"([?&](?:token|access_token|refresh_token|apiKey|api_key|secret|password))=[^&]*", RegexOptions.IgnoreCase)]
+    private static partial Regex SensitiveQueryParamRegex();
+
+    private static async Task<string> ReadBoundedStreamAsync(Stream stream, int maxChars)
     {
-        response.Body.Position = 0;
-        using var reader = new StreamReader(response.Body, Encoding.UTF8, leaveOpen: true);
-        var body = await reader.ReadToEndAsync();
-        response.Body.Position = 0;
-        return body;
+        if (stream.CanSeek)
+        {
+            stream.Position = 0;
+        }
+
+        using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, bufferSize: 4096, leaveOpen: true);
+        var buffer = new char[maxChars + 1];
+        var totalRead = 0;
+
+        while (totalRead < buffer.Length)
+        {
+            var read = await reader.ReadAsync(buffer.AsMemory(totalRead, buffer.Length - totalRead));
+            if (read == 0) break;
+            totalRead += read;
+        }
+
+        if (totalRead > maxChars)
+        {
+            return new string(buffer, 0, maxChars) + "...[truncated]";
+        }
+
+        return new string(buffer, 0, totalRead);
     }
 }

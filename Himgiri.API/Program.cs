@@ -15,7 +15,12 @@ Log.Logger = new LoggerConfiguration()
     .ReadFrom.Configuration(builder.Configuration)
     .Enrich.FromLogContext()
     .WriteTo.Console()
-    .WriteTo.File("Logs/himgiri-log-.txt", rollingInterval: RollingInterval.Day)
+    .WriteTo.File(
+        "Logs/himgiri-log-.txt",
+        rollingInterval: RollingInterval.Day,
+        fileSizeLimitBytes: 10_485_760,
+        rollOnFileSizeLimit: true,
+        retainedFileCountLimit: 14)
     .CreateLogger();
 
 builder.Host.UseSerilog();
@@ -147,12 +152,15 @@ if (app.Environment.IsDevelopment())
 }
 
 // ── Middleware pipeline ──
-app.UseSwagger();
-app.UseSwaggerUI(c =>
+if (app.Environment.IsDevelopment())
 {
-    c.SwaggerEndpoint("/swagger/v1/swagger.json", "Himgiri Goods API v1");
-    c.RoutePrefix = "swagger";
-});
+    app.UseSwagger();
+    app.UseSwaggerUI(c =>
+    {
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "Himgiri Goods API v1");
+        c.RoutePrefix = "swagger";
+    });
+}
 
 app.UseMiddleware<ExceptionMiddleware>();
 app.UseMiddleware<ApiAuditLoggingMiddleware>();

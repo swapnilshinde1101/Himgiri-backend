@@ -758,7 +758,19 @@ public class HimgiriDbContext : DbContext, IDataProtectionKeyContext
             !g.IsDeleted && (IsPlatformBypass || g.OrganizationId == null || g.OrganizationId == CurrentOrganizationId));
     }
 
-    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        ApplyTenantWriteGuardsAndAudit();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        ApplyTenantWriteGuardsAndAudit();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private void ApplyTenantWriteGuardsAndAudit()
     {
         // ── Cross-Tenant Write Guard & Auto-Stamp ──
         if (!IsPlatformBypass)
@@ -877,7 +889,5 @@ public class HimgiriDbContext : DbContext, IDataProtectionKeyContext
                     break;
             }
         }
-
-        return base.SaveChangesAsync(cancellationToken);
     }
 }
