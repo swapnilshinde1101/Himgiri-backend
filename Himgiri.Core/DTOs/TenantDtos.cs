@@ -142,6 +142,66 @@ public record TenantUsageDto(
     int? MaxStaffUsers
 );
 
+public record PlatformTrialAlertDto(
+    Guid Id,
+    string Name,
+    string Slug,
+    string PlanTier,
+    DateTime TrialEndsAt,
+    int DaysRemaining,
+    bool IsExpired
+);
+
+public record PlatformQuotaAlertDto(
+    Guid Id,
+    string Name,
+    string Slug,
+    string PlanTier,
+    int OrdersThisMonth,
+    int? MaxOrdersPerMonth,
+    int? OrderUsagePercent,
+    int ActiveStaffCount,
+    int? MaxStaffUsers,
+    int? StaffUsagePercent
+);
+
+public record PlatformTopTenantDto(
+    Guid Id,
+    string Name,
+    string Slug,
+    OrganizationStatus Status,
+    string PlanTier,
+    int OrdersThisMonth,
+    decimal GmvThisMonth,
+    int ActiveStaffCount
+);
+
+public record PlatformRecentTenantDto(
+    Guid Id,
+    string Name,
+    string Slug,
+    OrganizationStatus Status,
+    string PlanTier,
+    DateTime CreatedAt
+);
+
+public record PlatformDashboardDto(
+    int TotalOrganizations,
+    int ActiveOrganizations,
+    int TrialOrganizations,
+    int SuspendedOrganizations,
+    int ExpiredTrialOrganizations,
+    int TotalActiveStaff,
+    int OrdersThisMonth,
+    int OrdersLastMonth,
+    decimal GmvThisMonth,
+    decimal GmvLastMonth,
+    List<PlatformTrialAlertDto> ExpiringTrials,
+    List<PlatformQuotaAlertDto> NearQuotaTenants,
+    List<PlatformTopTenantDto> TopTenantsThisMonth,
+    List<PlatformRecentTenantDto> RecentOrganizations
+);
+
 public record CreateTenantRequest(
     string Name,
     string Slug,

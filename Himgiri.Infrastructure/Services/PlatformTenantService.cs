@@ -31,6 +31,135 @@ public sealed class PlatformTenantService : IPlatformTenantService
         _authService = authService;
     }
 
+    public async Task<JsonModel<PlatformDashboardDto>> GetDashboardAsync(CancellationToken ct = default)
+    {
+        using (_tenantContext.BeginPlatformScope())
+        {
+            var (currStartUtc, currEndUtc) = IstDateHelper.GetCurrentMonthBoundariesUtc();
+            var (prevStartUtc, prevEndUtc) = IstDateHelper.GetPreviousMonthBoundariesUtc();
+            var nowUtc = DateTime.UtcNow;
+
+            var orgs = await _db.Organizations
+                .AsNoTracking()
+                .Where(o => !o.IsDeleted)
+                .Select(o => new
+                {
+                    o.Id,
+                    o.Name,
+                    o.Slug,
+                    o.Status,
+                    o.PlanTier,
+                    o.TrialEndsAt,
+                    o.MaxOrdersPerMonth,
+                    o.MaxStaffUsers,
+                    o.CreatedAt
+                })
+                .ToListAsync(ct);
+
+            var activeStaffByOrg = await _db.UserOrganizationRoles
+                .AsNoTracking()
+                .Where(m => !m.IsDeleted && m.IsActive && !m.User.IsDeleted)
+                .GroupBy(m => m.OrganizationId)
+                .Select(g => new { OrgId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.OrgId, x => x.Count, ct);
+
+            // Fetch only billable order rows across the 2-month IST window and aggregate in memory
+            // so decimal sums behave identically on both PostgreSQL and SQLite.
+            var twoMonthOrders = await _db.Orders
+                .AsNoTracking()
+                .Where(o =>
+                    !o.IsDeleted &&
+                    o.CreatedAt >= prevStartUtc &&
+                    o.CreatedAt < currEndUtc &&
+                    o.Status != OrderStatus.Refunded &&
+                    o.Status != OrderStatus.Cancelled &&
+                    o.PaymentStatus != PaymentStatus.Failed)
+                .Select(o => new { o.OrganizationId, o.GrandTotal, o.PaymentStatus, o.CreatedAt })
+                .ToListAsync(ct);
+
+            var currOrders = twoMonthOrders.Where(o => o.CreatedAt >= currStartUtc).ToList();
+            var prevOrders = twoMonthOrders.Where(o => o.CreatedAt >= prevStartUtc && o.CreatedAt < prevEndUtc).ToList();
+
+            var currByOrg = currOrders
+                .GroupBy(o => o.OrganizationId)
+                .ToDictionary(
+                    g => g.Key,
+                    g => (
+                        Count: g.Count(),
+                        // GMV strictly counts confirmed paid orders — never unpaid Pending checkouts.
+                        PaidGmv: g.Where(x => x.PaymentStatus == PaymentStatus.Success).Sum(x => x.GrandTotal)
+                    ));
+
+            var expiringTrials = orgs
+                .Where(o => o.Status == OrganizationStatus.Trial && o.TrialEndsAt.HasValue)
+                .Select(o =>
+                {
+                    var delta = (o.TrialEndsAt!.Value - nowUtc).TotalDays;
+                    var isExpired = delta <= 0;
+                    var daysRemaining = isExpired ? 0 : (int)Math.Ceiling(delta);
+                    return new PlatformTrialAlertDto(o.Id, o.Name, o.Slug, o.PlanTier, o.TrialEndsAt.Value, daysRemaining, isExpired);
+                })
+                .Where(t => t.IsExpired || t.DaysRemaining <= 14)
+                .OrderBy(t => t.IsExpired ? 0 : 1)
+                .ThenBy(t => t.TrialEndsAt)
+                .ToList();
+
+            var nearQuotaTenants = orgs
+                .Where(o => o.Status != OrganizationStatus.Suspended)
+                .Select(o =>
+                {
+                    var orderCount = currByOrg.TryGetValue(o.Id, out var c) ? c.Count : 0;
+                    var staffCount = activeStaffByOrg.TryGetValue(o.Id, out var s) ? s : 0;
+                    int? orderPct = o.MaxOrdersPerMonth is > 0 ? (int)Math.Round(orderCount * 100.0 / o.MaxOrdersPerMonth.Value) : null;
+                    int? staffPct = o.MaxStaffUsers is > 0 ? (int)Math.Round(staffCount * 100.0 / o.MaxStaffUsers.Value) : null;
+                    return new PlatformQuotaAlertDto(
+                        o.Id, o.Name, o.Slug, o.PlanTier,
+                        orderCount, o.MaxOrdersPerMonth, orderPct,
+                        staffCount, o.MaxStaffUsers, staffPct);
+                })
+                .Where(q => (q.OrderUsagePercent ?? 0) >= 80 || (q.StaffUsagePercent ?? 0) >= 80)
+                .OrderByDescending(q => Math.Max(q.OrderUsagePercent ?? 0, q.StaffUsagePercent ?? 0))
+                .ToList();
+
+            var topTenants = orgs
+                .Select(o =>
+                {
+                    var stats = currByOrg.TryGetValue(o.Id, out var c) ? c : (Count: 0, PaidGmv: 0m);
+                    var staffCount = activeStaffByOrg.TryGetValue(o.Id, out var s) ? s : 0;
+                    return new PlatformTopTenantDto(o.Id, o.Name, o.Slug, o.Status, o.PlanTier, stats.Count, stats.PaidGmv, staffCount);
+                })
+                .OrderByDescending(t => t.GmvThisMonth)
+                .ThenByDescending(t => t.OrdersThisMonth)
+                .ThenBy(t => t.Name)
+                .Take(5)
+                .ToList();
+
+            var recentOrgs = orgs
+                .OrderByDescending(o => o.CreatedAt)
+                .Take(5)
+                .Select(o => new PlatformRecentTenantDto(o.Id, o.Name, o.Slug, o.Status, o.PlanTier, o.CreatedAt))
+                .ToList();
+
+            var dto = new PlatformDashboardDto(
+                TotalOrganizations: orgs.Count,
+                ActiveOrganizations: orgs.Count(o => o.Status == OrganizationStatus.Active),
+                TrialOrganizations: orgs.Count(o => o.Status == OrganizationStatus.Trial),
+                SuspendedOrganizations: orgs.Count(o => o.Status == OrganizationStatus.Suspended),
+                ExpiredTrialOrganizations: orgs.Count(o => TenantQuotaService.IsTrialExpired(o.Status, o.TrialEndsAt)),
+                TotalActiveStaff: activeStaffByOrg.Values.Sum(),
+                OrdersThisMonth: currOrders.Count,
+                OrdersLastMonth: prevOrders.Count,
+                GmvThisMonth: currOrders.Where(o => o.PaymentStatus == PaymentStatus.Success).Sum(o => o.GrandTotal),
+                GmvLastMonth: prevOrders.Where(o => o.PaymentStatus == PaymentStatus.Success).Sum(o => o.GrandTotal),
+                ExpiringTrials: expiringTrials,
+                NearQuotaTenants: nearQuotaTenants,
+                TopTenantsThisMonth: topTenants,
+                RecentOrganizations: recentOrgs);
+
+            return JsonModel<PlatformDashboardDto>.Success(dto);
+        }
+    }
+
     public async Task<JsonModel<List<PlatformTenantSummaryDto>>> GetAllTenantsAsync(CancellationToken ct = default)
     {
         using (_tenantContext.BeginPlatformScope())

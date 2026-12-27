@@ -5,6 +5,7 @@ namespace Himgiri.Core.Interfaces.Services;
 
 public interface IPlatformTenantService
 {
+    Task<JsonModel<PlatformDashboardDto>> GetDashboardAsync(CancellationToken ct = default);
     Task<JsonModel<List<PlatformTenantSummaryDto>>> GetAllTenantsAsync(CancellationToken ct = default);
     Task<JsonModel<PlatformTenantDetailDto>> GetTenantByIdAsync(Guid id, CancellationToken ct = default);
     Task<JsonModel<bool>> UpdateTenantAsync(Guid id, UpdateTenantRequest request, CancellationToken ct = default);

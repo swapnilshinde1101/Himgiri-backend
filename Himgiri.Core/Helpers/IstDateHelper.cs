@@ -39,4 +39,14 @@ public static class IstDateHelper
         var endUtc = DateTime.SpecifyKind(monthStartIst.AddMonths(1).Subtract(IstOffset), DateTimeKind.Utc);
         return (startUtc, endUtc);
     }
+
+    public static (DateTime StartUtc, DateTime EndUtc) GetPreviousMonthBoundariesUtc()
+    {
+        var nowIst = DateTime.UtcNow.Add(IstOffset);
+        var currentMonthStartIst = new DateTime(nowIst.Year, nowIst.Month, 1, 0, 0, 0, DateTimeKind.Unspecified);
+        var prevMonthStartIst = currentMonthStartIst.AddMonths(-1);
+        var startUtc = DateTime.SpecifyKind(prevMonthStartIst.Subtract(IstOffset), DateTimeKind.Utc);
+        var endUtc = DateTime.SpecifyKind(currentMonthStartIst.Subtract(IstOffset), DateTimeKind.Utc);
+        return (startUtc, endUtc);
+    }
 }

@@ -34,6 +34,13 @@ public class PlatformTenantsController : BaseController
         _env = env;
     }
 
+    [HttpGet("/api/platform/dashboard")]
+    public async Task<IActionResult> GetDashboard(CancellationToken ct)
+    {
+        var result = await _platformService.GetDashboardAsync(ct);
+        return StatusCode(result.StatusCode, result);
+    }
+
     [HttpGet]
     public async Task<IActionResult> GetAll(CancellationToken ct)
     {
