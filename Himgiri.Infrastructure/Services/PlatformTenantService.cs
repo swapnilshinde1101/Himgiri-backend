@@ -58,13 +58,14 @@ public sealed class PlatformTenantService : IPlatformTenantService
 
             var activeStaffByOrg = await _db.UserOrganizationRoles
                 .AsNoTracking()
-                .Where(m => !m.IsDeleted && m.IsActive && !m.User.IsDeleted)
+                .Where(m => !m.IsDeleted && m.IsActive && !m.User.IsDeleted && m.User.IsActive)
                 .GroupBy(m => m.OrganizationId)
                 .Select(g => new { OrgId = g.Key, Count = g.Count() })
                 .ToDictionaryAsync(x => x.OrgId, x => x.Count, ct);
 
-            // Fetch only billable order rows across the 2-month IST window and aggregate in memory
-            // so decimal sums behave identically on both PostgreSQL and SQLite.
+            // Fetch only non-refunded/non-cancelled/non-failed orders across the 2-month IST window
+            // and aggregate in memory so decimal sums behave identically on PostgreSQL and SQLite.
+            var pendingCutoffUtc = nowUtc.Subtract(TenantQuotaService.PendingReservationWindow);
             var twoMonthOrders = await _db.Orders
                 .AsNoTracking()
                 .Where(o =>
@@ -73,7 +74,8 @@ public sealed class PlatformTenantService : IPlatformTenantService
                     o.CreatedAt < currEndUtc &&
                     o.Status != OrderStatus.Refunded &&
                     o.Status != OrderStatus.Cancelled &&
-                    o.PaymentStatus != PaymentStatus.Failed)
+                    o.PaymentStatus != PaymentStatus.Failed &&
+                    (o.Status != OrderStatus.Pending || o.CreatedAt >= pendingCutoffUtc))
                 .Select(o => new { o.OrganizationId, o.GrandTotal, o.PaymentStatus, o.CreatedAt })
                 .ToListAsync(ct);
 
@@ -166,6 +168,7 @@ public sealed class PlatformTenantService : IPlatformTenantService
         {
             var (monthStartUtc, monthEndUtc) = IstDateHelper.GetCurrentMonthBoundariesUtc();
             var nowUtc = DateTime.UtcNow;
+            var pendingCutoffUtc = nowUtc.Subtract(TenantQuotaService.PendingReservationWindow);
 
             var orgs = await _db.Organizations
                 .AsNoTracking()
@@ -183,7 +186,7 @@ public sealed class PlatformTenantService : IPlatformTenantService
                     o.MaxOrdersPerMonth,
                     o.MaxStaffUsers,
                     o.IsActive,
-                    _db.UserOrganizationRoles.Count(m => m.OrganizationId == o.Id && !m.IsDeleted && m.IsActive && !m.User.IsDeleted),
+                    _db.UserOrganizationRoles.Count(m => m.OrganizationId == o.Id && !m.IsDeleted && m.IsActive && !m.User.IsDeleted && m.User.IsActive),
                     _db.Orders.Count(ord => ord.OrganizationId == o.Id && !ord.IsDeleted),
                     o.CreatedAt,
                     _db.Orders.Count(ord =>
@@ -193,7 +196,8 @@ public sealed class PlatformTenantService : IPlatformTenantService
                         ord.CreatedAt < monthEndUtc &&
                         ord.Status != OrderStatus.Refunded &&
                         ord.Status != OrderStatus.Cancelled &&
-                        ord.PaymentStatus != PaymentStatus.Failed),
+                        ord.PaymentStatus != PaymentStatus.Failed &&
+                        (ord.Status != OrderStatus.Pending || ord.CreatedAt >= pendingCutoffUtc)),
                     o.Status == OrganizationStatus.Trial && o.TrialEndsAt != null && o.TrialEndsAt < nowUtc
                 ))
                 .ToListAsync(ct);
@@ -216,7 +220,8 @@ public sealed class PlatformTenantService : IPlatformTenantService
                 return JsonModel<PlatformTenantDetailDto>.Error("Organization not found.", 404);
 
             var (monthStartUtc, monthEndUtc) = IstDateHelper.GetCurrentMonthBoundariesUtc();
-            var staffCount = await _db.UserOrganizationRoles.CountAsync(m => m.OrganizationId == id && !m.IsDeleted && m.IsActive && !m.User.IsDeleted, ct);
+            var pendingCutoffUtc = DateTime.UtcNow.Subtract(TenantQuotaService.PendingReservationWindow);
+            var staffCount = await _db.UserOrganizationRoles.CountAsync(m => m.OrganizationId == id && !m.IsDeleted && m.IsActive && !m.User.IsDeleted && m.User.IsActive, ct);
             var orderCount = await _db.Orders.CountAsync(o => o.OrganizationId == id && !o.IsDeleted, ct);
             var ordersThisMonth = await _db.Orders.CountAsync(ord =>
                 ord.OrganizationId == id &&
@@ -225,7 +230,8 @@ public sealed class PlatformTenantService : IPlatformTenantService
                 ord.CreatedAt < monthEndUtc &&
                 ord.Status != OrderStatus.Refunded &&
                 ord.Status != OrderStatus.Cancelled &&
-                ord.PaymentStatus != PaymentStatus.Failed, ct);
+                ord.PaymentStatus != PaymentStatus.Failed &&
+                (ord.Status != OrderStatus.Pending || ord.CreatedAt >= pendingCutoffUtc), ct);
             var isTrialExpired = TenantQuotaService.IsTrialExpired(org.Status, org.TrialEndsAt);
 
             var detail = new PlatformTenantDetailDto(

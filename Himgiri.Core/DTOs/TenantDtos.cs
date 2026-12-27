@@ -220,7 +220,8 @@ public record CreateTenantRequest(
     PaymentMode PaymentMode = PaymentMode.PlatformManaged,
     int? MaxOrdersPerMonth = null,
     int? MaxStaffUsers = null,
-    bool ReuseExistingAdminUser = false
+    bool ReuseExistingAdminUser = false,
+    DateTime? TrialEndsAt = null
 );
 
 public record UpdateTenantRequest(

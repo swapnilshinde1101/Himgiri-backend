@@ -49,4 +49,18 @@ public static class IstDateHelper
         var endUtc = DateTime.SpecifyKind(currentMonthStartIst.Subtract(IstOffset), DateTimeKind.Utc);
         return (startUtc, endUtc);
     }
+
+    // Returns 23:59:59 IST on the given calendar date as a UTC instant (18:29:59Z),
+    // preventing trial expiry from cutting off 18.5 hours early at 05:30 AM IST.
+    public static DateTime ToIstDayEndUtc(DateTime calendarDate)
+    {
+        var endOfDayIst = calendarDate.Date.AddDays(1).AddSeconds(-1);
+        return DateTime.SpecifyKind(endOfDayIst.Subtract(IstOffset), DateTimeKind.Utc);
+    }
+
+    public static DateTime DefaultTrialEndUtc(int trialDays = 14)
+    {
+        var targetDateIst = DateTime.UtcNow.Add(IstOffset).Date.AddDays(trialDays);
+        return ToIstDayEndUtc(targetDateIst);
+    }
 }

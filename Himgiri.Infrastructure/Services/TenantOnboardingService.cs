@@ -3,6 +3,7 @@ using Himgiri.Core.Constants;
 using Himgiri.Core.DTOs;
 using Himgiri.Core.Entities;
 using Himgiri.Core.Enums;
+using Himgiri.Core.Helpers;
 using Himgiri.Core.Interfaces.Services;
 using Himgiri.Core.Models;
 using Himgiri.Infrastructure.Data;
@@ -128,6 +129,9 @@ public sealed class TenantOnboardingService : ITenantOnboardingService
             await using var transaction = await _db.Database.BeginTransactionAsync(ct);
             try
             {
+                var planTier = string.IsNullOrWhiteSpace(request.PlanTier) ? "Standard" : request.PlanTier.Trim();
+                var isTrial = string.Equals(planTier, "Trial", StringComparison.OrdinalIgnoreCase);
+
                 var org = new Organization
                 {
                     Id = Guid.NewGuid(),
@@ -135,8 +139,11 @@ public sealed class TenantOnboardingService : ITenantOnboardingService
                     Slug = slug,
                     CustomDomain = normalizedDomain,
                     IsCustomDomainVerified = false,
-                    Status = OrganizationStatus.Active,
-                    PlanTier = string.IsNullOrWhiteSpace(request.PlanTier) ? "Standard" : request.PlanTier.Trim(),
+                    Status = isTrial ? OrganizationStatus.Trial : OrganizationStatus.Active,
+                    PlanTier = planTier,
+                    TrialEndsAt = isTrial
+                        ? (request.TrialEndsAt?.ToUniversalTime() ?? IstDateHelper.DefaultTrialEndUtc(14))
+                        : request.TrialEndsAt?.ToUniversalTime(),
                     MaxOrdersPerMonth = request.MaxOrdersPerMonth,
                     MaxStaffUsers = request.MaxStaffUsers,
                     IsActive = true,

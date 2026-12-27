@@ -152,6 +152,12 @@ public class OrderRepository : IOrderRepository
             return null;
         }
 
+        if (!_db.Database.IsNpgsql())
+        {
+            return await _db.VendorSettings
+                .FirstOrDefaultAsync(v => v.OrganizationId == _db.CurrentOrganizationId && !v.IsDeleted, ct);
+        }
+
         // Raw SQL bypasses EF Core global query filters, so OrganizationId MUST be filtered
         // explicitly here — otherwise Tenant B's checkout locks and increments Tenant A's
         // invoice counter and snapshots Tenant A's GSTIN/address onto Tenant B's order.

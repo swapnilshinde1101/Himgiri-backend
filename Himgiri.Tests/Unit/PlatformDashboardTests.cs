@@ -105,9 +105,9 @@ public class PlatformDashboardTests : IDisposable
 
             seedDb.Orders.Add(MakeOrder(orgActive.Id, 1500m, currStart.AddHours(1)));
             seedDb.Orders.Add(MakeOrder(orgActive.Id, 500m, currStart.AddHours(2))); // hits 2/2 = 100% quota
-            var unpaid = MakeOrder(orgActive.Id, 5000m, currStart.AddHours(2.5), OrderStatus.Pending);
+            var unpaid = MakeOrder(orgActive.Id, 5000m, DateTime.UtcNow.AddMinutes(-5), OrderStatus.Pending);
             unpaid.PaymentStatus = PaymentStatus.Pending;
-            seedDb.Orders.Add(unpaid); // counts in billable OrdersThisMonth, NOT paid GMV
+            seedDb.Orders.Add(unpaid); // fresh (<30m): counts in billable OrdersThisMonth, NOT paid GMV
             seedDb.Orders.Add(MakeOrder(orgActive.Id, 999m, currStart.AddHours(3), OrderStatus.Cancelled)); // excluded
             seedDb.Orders.Add(MakeOrder(orgActive.Id, 800m, prevStart.AddHours(1))); // last month
 

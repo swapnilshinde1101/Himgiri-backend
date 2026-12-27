@@ -115,17 +115,29 @@ public class TenantQuotaTests : IDisposable
         _db.Orders.Add(MakeOrder(startUtc.AddHours(2), OrderStatus.Refunded)); // refunded — ignored
         _db.Orders.Add(MakeOrder(startUtc.AddHours(2.5), OrderStatus.Cancelled, PaymentStatus.Pending)); // auto-cancelled — ignored
         _db.Orders.Add(MakeOrder(startUtc.AddHours(3), OrderStatus.Pending, PaymentStatus.Failed)); // failed — ignored
+        _db.Orders.Add(MakeOrder(DateTime.UtcNow.AddMinutes(-45), OrderStatus.Pending, PaymentStatus.Pending)); // abandoned >30m — ignored
         await _db.SaveChangesAsync();
 
         var allowed = await _quota.EnsureCanCreateOrderAsync(_orgId);
         Assert.Equal(200, allowed.StatusCode);
 
-        _db.Orders.Add(MakeOrder(startUtc.AddHours(4))); // counts (#2)
+        _db.Orders.Add(MakeOrder(DateTime.UtcNow.AddMinutes(-5), OrderStatus.Pending, PaymentStatus.Pending)); // fresh <30m — holds temporary slot (#2)
         await _db.SaveChangesAsync();
 
         var blocked = await _quota.EnsureCanCreateOrderAsync(_orgId);
         Assert.Equal(403, blocked.StatusCode);
         Assert.DoesNotContain("2/", blocked.Message); // Never leak quota numbers to anonymous parents
+    }
+
+    [Fact]
+    public async Task EnsureCanCreateOrderAsync_SuspendedOrg_BlocksWith403()
+    {
+        var org = await _db.Organizations.FindAsync(_orgId);
+        org!.Status = OrganizationStatus.Suspended;
+        await _db.SaveChangesAsync();
+
+        var res = await _quota.EnsureCanCreateOrderAsync(_orgId);
+        Assert.Equal(403, res.StatusCode);
     }
 
     [Fact]
@@ -145,11 +157,30 @@ public class TenantQuotaTests : IDisposable
     }
 
     [Fact]
-    public async Task EnsureCanAddStaffAsync_CountsOnlyActiveMembers_AndStaffServiceBlocksReactivationBypass()
+    public async Task EnsureCanAddStaffAsync_CountsOnlyActiveMembersAndUsers_AndStaffServiceBlocksReactivationBypass()
     {
         AddStaffMember("s1@test.local", isActive: true);
         AddStaffMember("s2@test.local", isActive: true);
-        AddStaffMember("s3@test.local", isActive: false); // inactive does not consume seat
+        AddStaffMember("s3@test.local", isActive: false); // inactive membership does not consume seat
+
+        var disabledUser = new AdminUser
+        {
+            Id = Guid.NewGuid(),
+            Name = "Globally Disabled",
+            Email = "disabled@test.local",
+            PasswordHash = "hash",
+            Role = AdminRole.OrderManager,
+            IsActive = false
+        };
+        _db.AdminUsers.Add(disabledUser);
+        _db.UserOrganizationRoles.Add(new UserOrganizationRole
+        {
+            Id = Guid.NewGuid(),
+            UserId = disabledUser.Id,
+            OrganizationId = _orgId,
+            Role = AdminRole.OrderManager,
+            IsActive = true
+        });
         await _db.SaveChangesAsync();
 
         var blocked = await _quota.EnsureCanAddStaffAsync(_orgId);
@@ -169,6 +200,71 @@ public class TenantQuotaTests : IDisposable
                 new UpdateStaffStatusRequest(true),
                 Guid.NewGuid());
             Assert.Equal(403, reactivateRes.StatusCode);
+        }
+    }
+
+    [Fact]
+    public void DefaultTrialEndUtc_SetsIstEndOfDay()
+    {
+        var endUtc = IstDateHelper.ToIstDayEndUtc(new DateTime(2026, 12, 31));
+        Assert.Equal(new DateTime(2026, 12, 31, 18, 29, 59, DateTimeKind.Utc), endUtc);
+    }
+
+    [Fact]
+    public async Task OrderService_CreateOrderAsync_QuotaExceeded_Returns403AndPersistsNothing()
+    {
+        var (startUtc, _) = IstDateHelper.GetCurrentMonthBoundariesUtc();
+        _db.VendorSettings.Add(new VendorSettings
+        {
+            Id = Guid.NewGuid(),
+            OrganizationId = _orgId,
+            CompanyName = "Quota School",
+            InvoicePrefix = "QT",
+            StateId = _stateId,
+            IsActive = true
+        });
+        _db.Orders.Add(MakeOrder(startUtc.AddHours(1)));
+        _db.Orders.Add(MakeOrder(startUtc.AddHours(2))); // hits MaxOrdersPerMonth = 2
+        await _db.SaveChangesAsync();
+
+        var tenantContext = new TenantContext();
+        using (tenantContext.BeginScope(_orgId))
+        {
+            var options = new DbContextOptionsBuilder<HimgiriDbContext>().UseSqlite(_connection).Options;
+            await using var scopedDb = new HimgiriDbContext(options, tenantContext);
+            var orderService = new OrderService(
+                new Himgiri.Infrastructure.Repositories.OrderRepository(scopedDb),
+                new Himgiri.Infrastructure.Repositories.ItemRepository(scopedDb),
+                new Himgiri.Infrastructure.Repositories.GradeRepository(scopedDb),
+                new Himgiri.Infrastructure.Data.Transactions.UnitOfWork(
+                    scopedDb,
+                    Microsoft.Extensions.Logging.Abstractions.NullLogger<Himgiri.Infrastructure.Data.Transactions.UnitOfWork>.Instance),
+                scopedDb,
+                new TaxService(),
+                new ExcelService(),
+                new CsvService(),
+                null,
+                null,
+                null,
+                tenantContext,
+                new TenantQuotaService(scopedDb));
+
+            var res = await orderService.CreateOrderAsync(new CreateOrderRequest(
+                "Parent Name",
+                "parent@test.local",
+                "9876543210",
+                "Line 1",
+                "",
+                "Pune",
+                "411057",
+                _stateId,
+                null,
+                null,
+                new List<OrderItemRequest> { new(Guid.NewGuid(), 1, false) },
+                true));
+
+            Assert.Equal(403, res.StatusCode);
+            Assert.DoesNotContain("2/", res.Message);
         }
     }
 }

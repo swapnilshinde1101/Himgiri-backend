@@ -13,6 +13,12 @@ namespace Himgiri.Infrastructure.Services;
 /// </summary>
 public sealed class TenantQuotaService : ITenantQuotaService
 {
+    /// <summary>
+    /// Unpaid Pending orders hold a temporary quota slot for 30 minutes to prevent
+    /// concurrent over-quota bursts without letting abandoned checkouts DoS a store for 48h.
+    /// </summary>
+    public static readonly TimeSpan PendingReservationWindow = TimeSpan.FromMinutes(30);
+
     private readonly HimgiriDbContext _db;
 
     public TenantQuotaService(HimgiriDbContext db)
@@ -33,6 +39,11 @@ public sealed class TenantQuotaService : ITenantQuotaService
 
         if (org is null)
             return JsonModel<bool>.Error("Store not found.", 404);
+
+        if (org.Status == OrganizationStatus.Suspended)
+        {
+            return JsonModel<bool>.Error("This store is currently unavailable. Please contact the school administrator.", 403);
+        }
 
         if (IsTrialExpired(org.Status, org.TrialEndsAt))
         {
@@ -130,6 +141,8 @@ public sealed class TenantQuotaService : ITenantQuotaService
     public Task<int> CountBillableOrdersThisMonthAsync(Guid organizationId, CancellationToken ct = default)
     {
         var (startUtc, endUtc) = IstDateHelper.GetCurrentMonthBoundariesUtc();
+        var pendingCutoffUtc = DateTime.UtcNow.Subtract(PendingReservationWindow);
+
         return _db.Orders
             .AsNoTracking()
             .CountAsync(o =>
@@ -139,7 +152,8 @@ public sealed class TenantQuotaService : ITenantQuotaService
                 o.CreatedAt < endUtc &&
                 o.Status != OrderStatus.Refunded &&
                 o.Status != OrderStatus.Cancelled &&
-                o.PaymentStatus != PaymentStatus.Failed, ct);
+                o.PaymentStatus != PaymentStatus.Failed &&
+                (o.Status != OrderStatus.Pending || o.CreatedAt >= pendingCutoffUtc), ct);
     }
 
     private Task<int> CountActiveStaffAsync(Guid organizationId, CancellationToken ct)
@@ -150,7 +164,8 @@ public sealed class TenantQuotaService : ITenantQuotaService
                 m.OrganizationId == organizationId &&
                 !m.IsDeleted &&
                 m.IsActive &&
-                !m.User.IsDeleted, ct);
+                !m.User.IsDeleted &&
+                m.User.IsActive, ct);
     }
 
     public static bool IsTrialExpired(OrganizationStatus status, DateTime? trialEndsAt) =>
