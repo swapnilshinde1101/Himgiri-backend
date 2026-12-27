@@ -6,6 +6,7 @@ using Himgiri.Core.DTOs;
 using Himgiri.Infrastructure.Data;
 using Himgiri.Infrastructure.Constants;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 namespace Himgiri.Infrastructure.Repositories;
@@ -13,10 +14,12 @@ namespace Himgiri.Infrastructure.Repositories;
 public class ItemRepository : IItemRepository
 {
     private readonly HimgiriDbContext _db;
+    private readonly ILogger<ItemRepository>? _logger;
 
-    public ItemRepository(HimgiriDbContext db)
+    public ItemRepository(HimgiriDbContext db, ILogger<ItemRepository>? logger = null)
     {
         _db = db;
+        _logger = logger;
     }
 
     public async Task<Item?> GetByIdAsync(Guid id, CancellationToken ct = default)
@@ -131,7 +134,7 @@ public class ItemRepository : IItemRepository
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[ERROR] Stored Procedure Execution Failed: {ex.Message}");
+            _logger?.LogError(ex, "Stored procedure execution failed for paged items query (OrgId={OrgId})", _db.CurrentOrganizationId);
             throw;
         }
     }
