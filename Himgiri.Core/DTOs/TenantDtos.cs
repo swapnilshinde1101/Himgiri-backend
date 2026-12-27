@@ -103,7 +103,9 @@ public record PlatformTenantSummaryDto(
     bool IsActive,
     int StaffCount,
     int OrderCount,
-    DateTime CreatedAt
+    DateTime CreatedAt,
+    int OrdersThisMonth = 0,
+    bool IsTrialExpired = false
 );
 
 public record PlatformTenantDetailDto(
@@ -123,7 +125,21 @@ public record PlatformTenantDetailDto(
     bool PaymentEnabled,
     int StaffCount,
     int OrderCount,
-    DateTime CreatedAt
+    DateTime CreatedAt,
+    int OrdersThisMonth = 0,
+    bool IsTrialExpired = false
+);
+
+public record TenantUsageDto(
+    string PlanTier,
+    OrganizationStatus Status,
+    DateTime? TrialEndsAt,
+    bool IsTrialExpired,
+    int? TrialDaysRemaining,
+    int OrdersThisMonth,
+    int? MaxOrdersPerMonth,
+    int ActiveStaffCount,
+    int? MaxStaffUsers
 );
 
 public record CreateTenantRequest(

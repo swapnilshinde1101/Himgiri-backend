@@ -28,4 +28,15 @@ public static class IstDateHelper
     {
         return calendarDate.Date.Subtract(IstOffset);
     }
+
+    // Returns the UTC instants bounding the current calendar month in India (1st of month 00:00 IST
+    // to 1st of next month 00:00 IST) so monthly order quotas roll over at IST midnight, not UTC.
+    public static (DateTime StartUtc, DateTime EndUtc) GetCurrentMonthBoundariesUtc()
+    {
+        var nowIst = DateTime.UtcNow.Add(IstOffset);
+        var monthStartIst = new DateTime(nowIst.Year, nowIst.Month, 1, 0, 0, 0, DateTimeKind.Unspecified);
+        var startUtc = DateTime.SpecifyKind(monthStartIst.Subtract(IstOffset), DateTimeKind.Utc);
+        var endUtc = DateTime.SpecifyKind(monthStartIst.AddMonths(1).Subtract(IstOffset), DateTimeKind.Utc);
+        return (startUtc, endUtc);
+    }
 }

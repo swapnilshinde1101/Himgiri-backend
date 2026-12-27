@@ -23,11 +23,16 @@ public class StaffService : IStaffService
 {
     private readonly HimgiriDbContext _db;
     private readonly ILogger<StaffService>? _logger;
+    private readonly ITenantQuotaService? _quotaService;
 
-    public StaffService(HimgiriDbContext db, ILogger<StaffService>? logger = null)
+    public StaffService(
+        HimgiriDbContext db,
+        ILogger<StaffService>? logger = null,
+        ITenantQuotaService? quotaService = null)
     {
         _db = db;
         _logger = logger;
+        _quotaService = quotaService;
     }
 
     private Guid RequireActiveOrgId()
@@ -98,6 +103,15 @@ public class StaffService : IStaffService
     public async Task<JsonModel<StaffMemberDto>> CreateStaffAsync(CreateStaffRequest request, CancellationToken ct = default)
     {
         var orgId = RequireActiveOrgId();
+
+        if (_quotaService != null)
+        {
+            var quotaCheck = await _quotaService.EnsureCanAddStaffAsync(orgId, ct);
+            if (quotaCheck.StatusCode != 200)
+            {
+                return JsonModel<StaffMemberDto>.Error(quotaCheck.Message, quotaCheck.StatusCode);
+            }
+        }
 
         if (string.IsNullOrWhiteSpace(request.Name))
         {
@@ -243,6 +257,16 @@ public class StaffService : IStaffService
             if (await CountActiveSuperAdminsAsync(orgId, ct) <= 1)
             {
                 return JsonModel<StaffMemberDto>.Error("Cannot deactivate the only active SuperAdmin. Assign another SuperAdmin first.", 400);
+            }
+        }
+
+        // Guard: Prevent bypassing MaxStaffUsers by deactivating, adding another, and reactivating.
+        if (request.IsActive && !membership.IsActive && _quotaService != null)
+        {
+            var quotaCheck = await _quotaService.EnsureCanAddStaffAsync(orgId, ct);
+            if (quotaCheck.StatusCode != 200)
+            {
+                return JsonModel<StaffMemberDto>.Error(quotaCheck.Message, quotaCheck.StatusCode);
             }
         }
 

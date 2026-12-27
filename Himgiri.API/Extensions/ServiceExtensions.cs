@@ -182,6 +182,7 @@ public static class ServiceExtensions
         services.AddScoped<IPaymentConfigResolver, PaymentConfigResolver>();
         services.AddScoped<ITenantOnboardingService, TenantOnboardingService>();
         services.AddScoped<ITenantSettingsService, TenantSettingsService>();
+        services.AddScoped<ITenantQuotaService, TenantQuotaService>();
         services.AddScoped<IPlatformTenantService, PlatformTenantService>();
         services.AddScoped<IEmailSettingsService, EmailSettingsService>();
         services.AddScoped<IVendorSettingsService, VendorSettingsService>();

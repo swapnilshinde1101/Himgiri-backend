@@ -1,5 +1,6 @@
 using Himgiri.Core.DTOs;
 using Himgiri.Core.Enums;
+using Himgiri.Core.Helpers;
 using Himgiri.Core.Interfaces.Services;
 using Himgiri.Core.Models;
 using Himgiri.Infrastructure.Data;
@@ -34,6 +35,9 @@ public sealed class PlatformTenantService : IPlatformTenantService
     {
         using (_tenantContext.BeginPlatformScope())
         {
+            var (monthStartUtc, monthEndUtc) = IstDateHelper.GetCurrentMonthBoundariesUtc();
+            var nowUtc = DateTime.UtcNow;
+
             var orgs = await _db.Organizations
                 .AsNoTracking()
                 .Where(o => !o.IsDeleted)
@@ -50,9 +54,18 @@ public sealed class PlatformTenantService : IPlatformTenantService
                     o.MaxOrdersPerMonth,
                     o.MaxStaffUsers,
                     o.IsActive,
-                    _db.UserOrganizationRoles.Count(m => m.OrganizationId == o.Id && !m.IsDeleted),
+                    _db.UserOrganizationRoles.Count(m => m.OrganizationId == o.Id && !m.IsDeleted && m.IsActive && !m.User.IsDeleted),
                     _db.Orders.Count(ord => ord.OrganizationId == o.Id && !ord.IsDeleted),
-                    o.CreatedAt
+                    o.CreatedAt,
+                    _db.Orders.Count(ord =>
+                        ord.OrganizationId == o.Id &&
+                        !ord.IsDeleted &&
+                        ord.CreatedAt >= monthStartUtc &&
+                        ord.CreatedAt < monthEndUtc &&
+                        ord.Status != OrderStatus.Refunded &&
+                        ord.Status != OrderStatus.Cancelled &&
+                        ord.PaymentStatus != PaymentStatus.Failed),
+                    o.Status == OrganizationStatus.Trial && o.TrialEndsAt != null && o.TrialEndsAt < nowUtc
                 ))
                 .ToListAsync(ct);
 
@@ -73,8 +86,18 @@ public sealed class PlatformTenantService : IPlatformTenantService
             if (org == null)
                 return JsonModel<PlatformTenantDetailDto>.Error("Organization not found.", 404);
 
-            var staffCount = await _db.UserOrganizationRoles.CountAsync(m => m.OrganizationId == id && !m.IsDeleted, ct);
+            var (monthStartUtc, monthEndUtc) = IstDateHelper.GetCurrentMonthBoundariesUtc();
+            var staffCount = await _db.UserOrganizationRoles.CountAsync(m => m.OrganizationId == id && !m.IsDeleted && m.IsActive && !m.User.IsDeleted, ct);
             var orderCount = await _db.Orders.CountAsync(o => o.OrganizationId == id && !o.IsDeleted, ct);
+            var ordersThisMonth = await _db.Orders.CountAsync(ord =>
+                ord.OrganizationId == id &&
+                !ord.IsDeleted &&
+                ord.CreatedAt >= monthStartUtc &&
+                ord.CreatedAt < monthEndUtc &&
+                ord.Status != OrderStatus.Refunded &&
+                ord.Status != OrderStatus.Cancelled &&
+                ord.PaymentStatus != PaymentStatus.Failed, ct);
+            var isTrialExpired = TenantQuotaService.IsTrialExpired(org.Status, org.TrialEndsAt);
 
             var detail = new PlatformTenantDetailDto(
                 org.Id,
@@ -103,7 +126,9 @@ public sealed class PlatformTenantService : IPlatformTenantService
                 org.PaymentConfig?.IsEnabled ?? false,
                 staffCount,
                 orderCount,
-                org.CreatedAt
+                org.CreatedAt,
+                ordersThisMonth,
+                isTrialExpired
             );
 
             return JsonModel<PlatformTenantDetailDto>.Success(detail);

@@ -30,6 +30,7 @@ public class OrderService : IOrderService
     private readonly ILogger<OrderService>? _logger;
     private readonly IBackgroundJobClient? _backgroundJobClient;
     private readonly ITenantContext? _tenantContext;
+    private readonly ITenantQuotaService? _quotaService;
 
     public OrderService(
         IOrderRepository orderRepo,
@@ -43,7 +44,8 @@ public class OrderService : IOrderService
         IConfiguration? config = null,
         ILogger<OrderService>? logger = null,
         IBackgroundJobClient? backgroundJobClient = null,
-        ITenantContext? tenantContext = null)
+        ITenantContext? tenantContext = null,
+        ITenantQuotaService? quotaService = null)
     {
         _orderRepo = orderRepo;
         _itemRepo = itemRepo;
@@ -57,6 +59,7 @@ public class OrderService : IOrderService
         _logger = logger;
         _backgroundJobClient = backgroundJobClient;
         _tenantContext = tenantContext;
+        _quotaService = quotaService;
     }
 
     public async Task<JsonModel<OrderSummaryDto>> CreateOrderAsync(CreateOrderRequest request, CancellationToken ct = default)
@@ -132,6 +135,17 @@ public class OrderService : IOrderService
             if (settings == null)
             {
                 return JsonModel<OrderSummaryDto>.Error("Vendor settings not initialized in system.", 500);
+            }
+
+            // Enforce monthly order quota & trial expiry strictly under the per-tenant row lock
+            // so concurrent checkouts cannot both slip past MaxOrdersPerMonth.
+            if (_quotaService != null)
+            {
+                var quotaCheck = await _quotaService.EnsureCanCreateOrderAsync(_db.CurrentOrganizationId, ct);
+                if (quotaCheck.StatusCode != 200)
+                {
+                    return JsonModel<OrderSummaryDto>.Error(quotaCheck.Message, quotaCheck.StatusCode);
+                }
             }
 
             // ── Validate Customer & Seller States ──
