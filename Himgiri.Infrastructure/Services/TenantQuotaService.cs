@@ -9,7 +9,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Himgiri.Infrastructure.Services;
 
 /// <summary>
-/// Centralizes tenant plan quota (MaxOrdersPerMonth, MaxStaffUsers) and TrialEndsAt enforcement.
+/// Centralizes tenant plan quota (MaxOrdersPerMonth, MaxStaffUsers), soft-limit grace,
+/// and TrialEndsAt / TrialGraceDays enforcement.
 /// </summary>
 public sealed class TenantQuotaService : ITenantQuotaService
 {
@@ -34,7 +35,15 @@ public sealed class TenantQuotaService : ITenantQuotaService
         var org = await _db.Organizations
             .AsNoTracking()
             .Where(o => o.Id == organizationId && !o.IsDeleted)
-            .Select(o => new { o.Status, o.TrialEndsAt, o.MaxOrdersPerMonth })
+            .Select(o => new
+            {
+                o.Status,
+                o.TrialEndsAt,
+                o.TrialGraceDays,
+                o.MaxOrdersPerMonth,
+                o.QuotaHardStopEnabled,
+                o.QuotaGracePercent
+            })
             .FirstOrDefaultAsync(ct);
 
         if (org is null)
@@ -45,15 +54,17 @@ public sealed class TenantQuotaService : ITenantQuotaService
             return JsonModel<bool>.Error("This store is currently unavailable. Please contact the school administrator.", 403);
         }
 
-        if (IsTrialExpired(org.Status, org.TrialEndsAt))
+        if (IsTrialHardBlocked(org.Status, org.TrialEndsAt, org.TrialGraceDays))
         {
             return JsonModel<bool>.Error("This store is currently unavailable. Please contact the school administrator.", 403);
         }
 
-        if (org.MaxOrdersPerMonth.HasValue)
+        // Soft-limit mode (default false) warns tenant admins instead of blocking school-rush checkouts.
+        if (org.QuotaHardStopEnabled && org.MaxOrdersPerMonth.HasValue)
         {
+            var effectiveLimit = ComputeEffectiveOrderLimit(org.MaxOrdersPerMonth, org.QuotaGracePercent)!.Value;
             var ordersThisMonth = await CountBillableOrdersThisMonthAsync(organizationId, ct);
-            if (ordersThisMonth >= org.MaxOrdersPerMonth.Value)
+            if (ordersThisMonth >= effectiveLimit)
             {
                 // Do not expose internal plan quotas to anonymous parents.
                 return JsonModel<bool>.Error("This store has reached its monthly order limit. Please contact the school administrator.", 403);
@@ -71,15 +82,15 @@ public sealed class TenantQuotaService : ITenantQuotaService
         var org = await _db.Organizations
             .AsNoTracking()
             .Where(o => o.Id == organizationId && !o.IsDeleted)
-            .Select(o => new { o.Status, o.TrialEndsAt, o.MaxStaffUsers })
+            .Select(o => new { o.Status, o.TrialEndsAt, o.TrialGraceDays, o.MaxStaffUsers })
             .FirstOrDefaultAsync(ct);
 
         if (org is null)
             return JsonModel<bool>.Error("Organization not found.", 404);
 
-        if (IsTrialExpired(org.Status, org.TrialEndsAt))
+        if (IsTrialHardBlocked(org.Status, org.TrialEndsAt, org.TrialGraceDays))
         {
-            return JsonModel<bool>.Error("Your free trial has expired. Contact your platform administrator to activate your plan.", 403);
+            return JsonModel<bool>.Error("Your free trial and grace period have expired. Contact your platform administrator to activate your plan.", 403);
         }
 
         if (org.MaxStaffUsers.HasValue)
@@ -108,23 +119,36 @@ public sealed class TenantQuotaService : ITenantQuotaService
                 o.PlanTier,
                 o.Status,
                 o.TrialEndsAt,
+                o.TrialGraceDays,
                 o.MaxOrdersPerMonth,
-                o.MaxStaffUsers
+                o.MaxStaffUsers,
+                o.QuotaHardStopEnabled,
+                o.QuotaGracePercent
             })
             .FirstOrDefaultAsync(ct);
 
         if (org is null) return null;
 
+        var nowUtc = DateTime.UtcNow;
         var ordersThisMonth = await CountBillableOrdersThisMonthAsync(organizationId, ct);
         var activeStaffCount = await CountActiveStaffAsync(organizationId, ct);
-        var isExpired = IsTrialExpired(org.Status, org.TrialEndsAt);
+
+        var isExpired = IsTrialExpired(org.Status, org.TrialEndsAt, nowUtc);
+        var trialGraceEndsAt = ComputeTrialGraceEndsAt(org.Status, org.TrialEndsAt, org.TrialGraceDays);
+        var isInTrialGrace = IsInTrialGracePeriod(org.Status, org.TrialEndsAt, org.TrialGraceDays, nowUtc);
+        var isTrialHardBlocked = IsTrialHardBlocked(org.Status, org.TrialEndsAt, org.TrialGraceDays, nowUtc);
 
         int? trialDaysRemaining = null;
         if (org.Status == OrganizationStatus.Trial && org.TrialEndsAt.HasValue)
         {
-            var delta = (org.TrialEndsAt.Value - DateTime.UtcNow).TotalDays;
+            var delta = (org.TrialEndsAt.Value - nowUtc).TotalDays;
             trialDaysRemaining = delta <= 0 ? 0 : (int)Math.Ceiling(delta);
         }
+
+        var effectiveOrderLimit = ComputeEffectiveOrderLimit(org.MaxOrdersPerMonth, org.QuotaGracePercent);
+        var isOrderQuotaExceeded = org.MaxOrdersPerMonth.HasValue && ordersThisMonth >= org.MaxOrdersPerMonth.Value;
+        var isOrderHardBlocked = org.QuotaHardStopEnabled && effectiveOrderLimit.HasValue && ordersThisMonth >= effectiveOrderLimit.Value;
+        var isInOrderGrace = isOrderQuotaExceeded && !isOrderHardBlocked && effectiveOrderLimit.HasValue && ordersThisMonth < effectiveOrderLimit.Value;
 
         return new TenantUsageDto(
             org.PlanTier,
@@ -135,7 +159,17 @@ public sealed class TenantQuotaService : ITenantQuotaService
             ordersThisMonth,
             org.MaxOrdersPerMonth,
             activeStaffCount,
-            org.MaxStaffUsers);
+            org.MaxStaffUsers,
+            org.QuotaHardStopEnabled,
+            org.QuotaGracePercent,
+            org.TrialGraceDays,
+            trialGraceEndsAt,
+            isInTrialGrace,
+            isTrialHardBlocked,
+            effectiveOrderLimit,
+            isInOrderGrace,
+            isOrderQuotaExceeded,
+            isOrderHardBlocked);
     }
 
     public Task<int> CountBillableOrdersThisMonthAsync(Guid organizationId, CancellationToken ct = default)
@@ -168,6 +202,36 @@ public sealed class TenantQuotaService : ITenantQuotaService
                 m.User.IsActive, ct);
     }
 
-    public static bool IsTrialExpired(OrganizationStatus status, DateTime? trialEndsAt) =>
-        status == OrganizationStatus.Trial && trialEndsAt.HasValue && trialEndsAt.Value < DateTime.UtcNow;
+    public static int? ComputeEffectiveOrderLimit(int? maxOrdersPerMonth, int quotaGracePercent)
+    {
+        if (!maxOrdersPerMonth.HasValue) return null;
+        var clampedGrace = Math.Clamp(quotaGracePercent, 0, 100);
+        return (int)Math.Floor(maxOrdersPerMonth.Value * (1m + clampedGrace / 100m));
+    }
+
+    public static DateTime? ComputeTrialGraceEndsAt(OrganizationStatus status, DateTime? trialEndsAt, int trialGraceDays)
+    {
+        if (status != OrganizationStatus.Trial || !trialEndsAt.HasValue) return null;
+        var clampedDays = Math.Clamp(trialGraceDays, 0, 30);
+        return trialEndsAt.Value.AddDays(clampedDays);
+    }
+
+    public static bool IsTrialExpired(OrganizationStatus status, DateTime? trialEndsAt, DateTime? nowUtc = null) =>
+        status == OrganizationStatus.Trial && trialEndsAt.HasValue && trialEndsAt.Value < (nowUtc ?? DateTime.UtcNow);
+
+    public static bool IsInTrialGracePeriod(OrganizationStatus status, DateTime? trialEndsAt, int trialGraceDays, DateTime? nowUtc = null)
+    {
+        var now = nowUtc ?? DateTime.UtcNow;
+        if (!IsTrialExpired(status, trialEndsAt, now)) return false;
+        var graceEnd = ComputeTrialGraceEndsAt(status, trialEndsAt, trialGraceDays);
+        return graceEnd.HasValue && now <= graceEnd.Value;
+    }
+
+    public static bool IsTrialHardBlocked(OrganizationStatus status, DateTime? trialEndsAt, int trialGraceDays, DateTime? nowUtc = null)
+    {
+        var now = nowUtc ?? DateTime.UtcNow;
+        if (!IsTrialExpired(status, trialEndsAt, now)) return false;
+        var graceEnd = ComputeTrialGraceEndsAt(status, trialEndsAt, trialGraceDays);
+        return graceEnd.HasValue && now > graceEnd.Value;
+    }
 }

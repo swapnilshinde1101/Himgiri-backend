@@ -63,4 +63,10 @@ public static class IstDateHelper
         var targetDateIst = DateTime.UtcNow.Add(IstOffset).Date.AddDays(trialDays);
         return ToIstDayEndUtc(targetDateIst);
     }
+
+    public static string GetCurrentMonthKey()
+    {
+        var nowIst = DateTime.UtcNow.Add(IstOffset);
+        return $"{nowIst.Year:D4}-{nowIst.Month:D2}";
+    }
 }

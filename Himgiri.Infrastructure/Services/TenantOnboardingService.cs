@@ -41,7 +41,11 @@ public sealed class TenantOnboardingService : ITenantOnboardingService
         _logger = logger;
     }
 
-    public async Task<JsonModel<PlatformTenantDetailDto>> CreateTenantAsync(CreateTenantRequest request, CancellationToken ct = default)
+    public async Task<JsonModel<PlatformTenantDetailDto>> CreateTenantAsync(
+        CreateTenantRequest request,
+        CancellationToken ct = default,
+        Guid? actorUserId = null,
+        string? actorEmail = null)
     {
         if (request == null)
             return JsonModel<PlatformTenantDetailDto>.Error("Invalid request body.", 400);
@@ -146,6 +150,9 @@ public sealed class TenantOnboardingService : ITenantOnboardingService
                         : request.TrialEndsAt?.ToUniversalTime(),
                     MaxOrdersPerMonth = request.MaxOrdersPerMonth,
                     MaxStaffUsers = request.MaxStaffUsers,
+                    QuotaHardStopEnabled = request.QuotaHardStopEnabled,
+                    QuotaGracePercent = Math.Clamp(request.QuotaGracePercent, 0, 100),
+                    TrialGraceDays = Math.Clamp(request.TrialGraceDays, 0, 30),
                     IsActive = true,
                     CreatedAt = DateTime.UtcNow
                 };
@@ -268,6 +275,17 @@ public sealed class TenantOnboardingService : ITenantOnboardingService
                 }
 
                 _db.UserOrganizationRoles.Add(membership);
+                _db.TenantSubscriptionAuditLogs.Add(new TenantSubscriptionAuditLog
+                {
+                    OrganizationId = org.Id,
+                    ActorUserId = actorUserId,
+                    ActorEmail = actorEmail,
+                    Action = "TenantCreated",
+                    FieldName = "PlanTier",
+                    OldValue = null,
+                    NewValue = $"{org.Status} / {org.PlanTier} (orders={org.MaxOrdersPerMonth?.ToString() ?? "unlimited"}, staff={org.MaxStaffUsers?.ToString() ?? "unlimited"}, hardStop={org.QuotaHardStopEnabled}, gracePct={org.QuotaGracePercent}%, trialGraceDays={org.TrialGraceDays})",
+                    Reason = "Initial onboarding"
+                });
 
                 await _db.SaveChangesAsync(ct);
                 await transaction.CommitAsync(ct);
@@ -302,7 +320,12 @@ public sealed class TenantOnboardingService : ITenantOnboardingService
                     paymentConfig.IsEnabled,
                     StaffCount: 1,
                     OrderCount: 0,
-                    org.CreatedAt
+                    org.CreatedAt,
+                    OrdersThisMonth: 0,
+                    IsTrialExpired: false,
+                    org.QuotaHardStopEnabled,
+                    org.QuotaGracePercent,
+                    org.TrialGraceDays
                 );
 
                 return new JsonModel<PlatformTenantDetailDto>(detail, "Organization onboarded successfully.", 201);

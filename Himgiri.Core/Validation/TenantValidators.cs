@@ -23,6 +23,8 @@ public class CreateTenantRequestValidator : AbstractValidator<CreateTenantReques
         RuleFor(x => x.CustomDomain).MaximumLength(255).When(x => !string.IsNullOrWhiteSpace(x.CustomDomain));
         RuleFor(x => x.MaxOrdersPerMonth).GreaterThan(0).When(x => x.MaxOrdersPerMonth.HasValue);
         RuleFor(x => x.MaxStaffUsers).GreaterThan(0).When(x => x.MaxStaffUsers.HasValue);
+        RuleFor(x => x.QuotaGracePercent).InclusiveBetween(0, 100);
+        RuleFor(x => x.TrialGraceDays).InclusiveBetween(0, 30);
     }
 }
 
@@ -35,6 +37,9 @@ public class UpdateTenantRequestValidator : AbstractValidator<UpdateTenantReques
         RuleFor(x => x.CustomDomain).MaximumLength(255).When(x => !string.IsNullOrWhiteSpace(x.CustomDomain));
         RuleFor(x => x.MaxOrdersPerMonth).GreaterThan(0).When(x => x.MaxOrdersPerMonth.HasValue);
         RuleFor(x => x.MaxStaffUsers).GreaterThan(0).When(x => x.MaxStaffUsers.HasValue);
+        RuleFor(x => x.QuotaGracePercent).InclusiveBetween(0, 100).When(x => x.QuotaGracePercent.HasValue);
+        RuleFor(x => x.TrialGraceDays).InclusiveBetween(0, 30).When(x => x.TrialGraceDays.HasValue);
+        RuleFor(x => x.Reason).MaximumLength(500).When(x => !string.IsNullOrWhiteSpace(x.Reason));
     }
 }
 

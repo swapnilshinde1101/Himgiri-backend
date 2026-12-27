@@ -60,6 +60,7 @@ public class HimgiriDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<UserOrganizationRole> UserOrganizationRoles => Set<UserOrganizationRole>();
     public DbSet<OrganizationPaymentConfig> OrganizationPaymentConfigs => Set<OrganizationPaymentConfig>();
     public DbSet<OrganizationWhatsAppConfig> OrganizationWhatsAppConfigs => Set<OrganizationWhatsAppConfig>();
+    public DbSet<TenantSubscriptionAuditLog> TenantSubscriptionAuditLogs => Set<TenantSubscriptionAuditLog>();
     public DbSet<Himgiri.Infrastructure.Data.Models.SpGetItemsPagedResult> SpGetItemsPagedResults => Set<Himgiri.Infrastructure.Data.Models.SpGetItemsPagedResult>();
     public DbSet<Himgiri.Infrastructure.Data.Models.SpGetGradesPagedResult> SpGetGradesPagedResults => Set<Himgiri.Infrastructure.Data.Models.SpGetGradesPagedResult>();
     public DbSet<Himgiri.Infrastructure.Data.Models.SpGetCategoriesPagedResult> SpGetCategoriesPagedResults => Set<Himgiri.Infrastructure.Data.Models.SpGetCategoriesPagedResult>();
@@ -274,8 +275,29 @@ public class HimgiriDbContext : DbContext, IDataProtectionKeyContext
             e.Property(x => x.Slug).IsRequired().HasMaxLength(63);
             e.Property(x => x.CustomDomain).HasMaxLength(255);
             e.Property(x => x.PlanTier).IsRequired().HasMaxLength(50).HasDefaultValue("Standard");
+            e.Property(x => x.QuotaHardStopEnabled).HasDefaultValue(false);
+            e.Property(x => x.QuotaGracePercent).HasDefaultValue(0);
+            e.Property(x => x.TrialGraceDays).HasDefaultValue(3).HasSentinel(-1);
+            e.Property(x => x.LastOrderQuotaAlertMonth).HasMaxLength(7);
+            e.Property(x => x.LastTrialAlertStage).HasMaxLength(20);
             e.HasIndex(x => x.Slug).IsUnique().HasFilter("\"IsDeleted\" = false");
             e.HasIndex(x => x.CustomDomain).IsUnique().HasFilter("\"CustomDomain\" IS NOT NULL AND \"IsDeleted\" = false");
+        });
+
+        modelBuilder.Entity<TenantSubscriptionAuditLog>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.ActorEmail).HasMaxLength(200);
+            e.Property(x => x.Action).IsRequired().HasMaxLength(60);
+            e.Property(x => x.FieldName).IsRequired().HasMaxLength(60);
+            e.Property(x => x.OldValue).HasMaxLength(500);
+            e.Property(x => x.NewValue).HasMaxLength(500);
+            e.Property(x => x.Reason).HasMaxLength(500);
+            e.HasIndex(x => new { x.OrganizationId, x.CreatedAt });
+            e.HasOne(x => x.Organization)
+             .WithMany()
+             .HasForeignKey(x => x.OrganizationId)
+             .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<OrganizationBranding>(e =>

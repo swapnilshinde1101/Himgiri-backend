@@ -55,25 +55,43 @@ public class PlatformTenantsController : BaseController
         return StatusCode(result.StatusCode, result);
     }
 
+    [HttpGet("{id:guid}/audit-logs")]
+    public async Task<IActionResult> GetAuditLogs(Guid id, CancellationToken ct)
+    {
+        var result = await _platformService.GetTenantAuditLogsAsync(id, ct);
+        return StatusCode(result.StatusCode, result);
+    }
+
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateTenantRequest request, CancellationToken ct)
     {
-        var result = await _onboarding.CreateTenantAsync(request, ct);
+        var (actorId, actorEmail) = GetActorClaims();
+        var result = await _onboarding.CreateTenantAsync(request, ct, actorId, actorEmail);
         return StatusCode(result.StatusCode, result);
     }
 
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateTenantRequest request, CancellationToken ct)
     {
-        var result = await _platformService.UpdateTenantAsync(id, request, ct);
+        var (actorId, actorEmail) = GetActorClaims();
+        var result = await _platformService.UpdateTenantAsync(id, request, ct, actorId, actorEmail);
         return StatusCode(result.StatusCode, result);
     }
 
     [HttpPost("{id:guid}/status")]
     public async Task<IActionResult> UpdateStatus(Guid id, [FromBody] UpdateTenantStatusRequest request, CancellationToken ct)
     {
-        var result = await _platformService.UpdateTenantStatusAsync(id, request, ct);
+        var (actorId, actorEmail) = GetActorClaims();
+        var result = await _platformService.UpdateTenantStatusAsync(id, request, ct, actorId, actorEmail);
         return StatusCode(result.StatusCode, result);
+    }
+
+    private (Guid? UserId, string? Email) GetActorClaims()
+    {
+        var userIdRaw = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        Guid? userId = Guid.TryParse(userIdRaw, out var parsed) ? parsed : null;
+        var email = User.FindFirstValue(ClaimTypes.Email);
+        return (userId, email);
     }
 
     [HttpPost("{id:guid}/verify-domain")]

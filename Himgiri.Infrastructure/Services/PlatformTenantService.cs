@@ -1,4 +1,5 @@
 using Himgiri.Core.DTOs;
+using Himgiri.Core.Entities;
 using Himgiri.Core.Enums;
 using Himgiri.Core.Helpers;
 using Himgiri.Core.Interfaces.Services;
@@ -174,7 +175,8 @@ public sealed class PlatformTenantService : IPlatformTenantService
                 .AsNoTracking()
                 .Where(o => !o.IsDeleted)
                 .OrderBy(o => o.Name)
-                .Select(o => new PlatformTenantSummaryDto(
+                .Select(o => new
+                {
                     o.Id,
                     o.Name,
                     o.Slug,
@@ -185,11 +187,14 @@ public sealed class PlatformTenantService : IPlatformTenantService
                     o.TrialEndsAt,
                     o.MaxOrdersPerMonth,
                     o.MaxStaffUsers,
+                    o.QuotaHardStopEnabled,
+                    o.QuotaGracePercent,
+                    o.TrialGraceDays,
                     o.IsActive,
-                    _db.UserOrganizationRoles.Count(m => m.OrganizationId == o.Id && !m.IsDeleted && m.IsActive && !m.User.IsDeleted && m.User.IsActive),
-                    _db.Orders.Count(ord => ord.OrganizationId == o.Id && !ord.IsDeleted),
+                    StaffCount = _db.UserOrganizationRoles.Count(m => m.OrganizationId == o.Id && !m.IsDeleted && m.IsActive && !m.User.IsDeleted && m.User.IsActive),
+                    OrderCount = _db.Orders.Count(ord => ord.OrganizationId == o.Id && !ord.IsDeleted),
                     o.CreatedAt,
-                    _db.Orders.Count(ord =>
+                    OrdersThisMonth = _db.Orders.Count(ord =>
                         ord.OrganizationId == o.Id &&
                         !ord.IsDeleted &&
                         ord.CreatedAt >= monthStartUtc &&
@@ -197,12 +202,29 @@ public sealed class PlatformTenantService : IPlatformTenantService
                         ord.Status != OrderStatus.Refunded &&
                         ord.Status != OrderStatus.Cancelled &&
                         ord.PaymentStatus != PaymentStatus.Failed &&
-                        (ord.Status != OrderStatus.Pending || ord.CreatedAt >= pendingCutoffUtc)),
-                    o.Status == OrganizationStatus.Trial && o.TrialEndsAt != null && o.TrialEndsAt < nowUtc
-                ))
+                        (ord.Status != OrderStatus.Pending || ord.CreatedAt >= pendingCutoffUtc))
+                })
                 .ToListAsync(ct);
 
-            return JsonModel<List<PlatformTenantSummaryDto>>.Success(orgs);
+            var result = orgs.Select(o =>
+            {
+                var isExpired = TenantQuotaService.IsTrialExpired(o.Status, o.TrialEndsAt, nowUtc);
+                var isInTrialGrace = TenantQuotaService.IsInTrialGracePeriod(o.Status, o.TrialEndsAt, o.TrialGraceDays, nowUtc);
+                var effectiveLimit = TenantQuotaService.ComputeEffectiveOrderLimit(o.MaxOrdersPerMonth, o.QuotaGracePercent);
+                var isOrderExceeded = o.MaxOrdersPerMonth.HasValue && o.OrdersThisMonth >= o.MaxOrdersPerMonth.Value;
+                var isOrderHardBlocked = o.QuotaHardStopEnabled && effectiveLimit.HasValue && o.OrdersThisMonth >= effectiveLimit.Value;
+                var isInOrderGrace = isOrderExceeded && !isOrderHardBlocked && effectiveLimit.HasValue && o.OrdersThisMonth < effectiveLimit.Value;
+
+                return new PlatformTenantSummaryDto(
+                    o.Id, o.Name, o.Slug, o.CustomDomain, o.IsCustomDomainVerified,
+                    o.Status, o.PlanTier, o.TrialEndsAt, o.MaxOrdersPerMonth, o.MaxStaffUsers,
+                    o.IsActive, o.StaffCount, o.OrderCount, o.CreatedAt,
+                    o.OrdersThisMonth, isExpired,
+                    o.QuotaHardStopEnabled, o.QuotaGracePercent, o.TrialGraceDays,
+                    isInTrialGrace, isInOrderGrace, isOrderExceeded);
+            }).ToList();
+
+            return JsonModel<List<PlatformTenantSummaryDto>>.Success(result);
         }
     }
 
@@ -232,7 +254,13 @@ public sealed class PlatformTenantService : IPlatformTenantService
                 ord.Status != OrderStatus.Cancelled &&
                 ord.PaymentStatus != PaymentStatus.Failed &&
                 (ord.Status != OrderStatus.Pending || ord.CreatedAt >= pendingCutoffUtc), ct);
-            var isTrialExpired = TenantQuotaService.IsTrialExpired(org.Status, org.TrialEndsAt);
+            var nowUtc = DateTime.UtcNow;
+            var isTrialExpired = TenantQuotaService.IsTrialExpired(org.Status, org.TrialEndsAt, nowUtc);
+            var isInTrialGrace = TenantQuotaService.IsInTrialGracePeriod(org.Status, org.TrialEndsAt, org.TrialGraceDays, nowUtc);
+            var effectiveLimit = TenantQuotaService.ComputeEffectiveOrderLimit(org.MaxOrdersPerMonth, org.QuotaGracePercent);
+            var isOrderExceeded = org.MaxOrdersPerMonth.HasValue && ordersThisMonth >= org.MaxOrdersPerMonth.Value;
+            var isOrderHardBlocked = org.QuotaHardStopEnabled && effectiveLimit.HasValue && ordersThisMonth >= effectiveLimit.Value;
+            var isInOrderGrace = isOrderExceeded && !isOrderHardBlocked && effectiveLimit.HasValue && ordersThisMonth < effectiveLimit.Value;
 
             var detail = new PlatformTenantDetailDto(
                 org.Id,
@@ -263,14 +291,55 @@ public sealed class PlatformTenantService : IPlatformTenantService
                 orderCount,
                 org.CreatedAt,
                 ordersThisMonth,
-                isTrialExpired
+                isTrialExpired,
+                org.QuotaHardStopEnabled,
+                org.QuotaGracePercent,
+                org.TrialGraceDays,
+                isInTrialGrace,
+                isInOrderGrace,
+                isOrderExceeded
             );
 
             return JsonModel<PlatformTenantDetailDto>.Success(detail);
         }
     }
 
-    public async Task<JsonModel<bool>> UpdateTenantAsync(Guid id, UpdateTenantRequest request, CancellationToken ct = default)
+    public async Task<JsonModel<List<TenantSubscriptionAuditLogDto>>> GetTenantAuditLogsAsync(Guid id, CancellationToken ct = default)
+    {
+        using (_tenantContext.BeginPlatformScope())
+        {
+            var exists = await _db.Organizations.AsNoTracking().AnyAsync(o => o.Id == id && !o.IsDeleted, ct);
+            if (!exists)
+                return JsonModel<List<TenantSubscriptionAuditLogDto>>.Error("Organization not found.", 404);
+
+            var logs = await _db.TenantSubscriptionAuditLogs
+                .AsNoTracking()
+                .Where(l => l.OrganizationId == id && !l.IsDeleted)
+                .OrderByDescending(l => l.CreatedAt)
+                .Take(100)
+                .Select(l => new TenantSubscriptionAuditLogDto(
+                    l.Id,
+                    l.OrganizationId,
+                    l.ActorUserId,
+                    l.ActorEmail,
+                    l.Action,
+                    l.FieldName,
+                    l.OldValue,
+                    l.NewValue,
+                    l.Reason,
+                    l.CreatedAt))
+                .ToListAsync(ct);
+
+            return JsonModel<List<TenantSubscriptionAuditLogDto>>.Success(logs);
+        }
+    }
+
+    public async Task<JsonModel<bool>> UpdateTenantAsync(
+        Guid id,
+        UpdateTenantRequest request,
+        CancellationToken ct = default,
+        Guid? actorUserId = null,
+        string? actorEmail = null)
     {
         using (_tenantContext.BeginPlatformScope())
         {
@@ -297,12 +366,67 @@ public sealed class PlatformTenantService : IPlatformTenantService
                 org.IsCustomDomainVerified = false;
             }
 
-            org.Name = request.Name.Trim();
+            var newName = request.Name.Trim();
+            var newPlan = string.IsNullOrWhiteSpace(request.PlanTier) ? org.PlanTier : request.PlanTier.Trim();
+            var newTrialEndsAt = request.TrialEndsAt?.ToUniversalTime();
+            var newHardStop = request.QuotaHardStopEnabled ?? org.QuotaHardStopEnabled;
+            var newGracePct = request.QuotaGracePercent.HasValue ? Math.Clamp(request.QuotaGracePercent.Value, 0, 100) : org.QuotaGracePercent;
+            var newTrialGraceDays = request.TrialGraceDays.HasValue ? Math.Clamp(request.TrialGraceDays.Value, 0, 30) : org.TrialGraceDays;
+            var reason = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim();
+
+            var auditLogs = new List<TenantSubscriptionAuditLog>();
+            void Track(string field, string? oldVal, string? newVal)
+            {
+                if (string.Equals(oldVal, newVal, StringComparison.Ordinal)) return;
+                auditLogs.Add(new TenantSubscriptionAuditLog
+                {
+                    OrganizationId = org.Id,
+                    ActorUserId = actorUserId,
+                    ActorEmail = actorEmail,
+                    Action = "PlanUpdated",
+                    FieldName = field,
+                    OldValue = oldVal,
+                    NewValue = newVal,
+                    Reason = reason
+                });
+            }
+
+            Track("Name", org.Name, newName);
+            Track("CustomDomain", oldDomain, newDomain);
+            Track("PlanTier", org.PlanTier, newPlan);
+            Track("TrialEndsAt", org.TrialEndsAt?.ToString("O"), newTrialEndsAt?.ToString("O"));
+            Track("MaxOrdersPerMonth", org.MaxOrdersPerMonth?.ToString(), request.MaxOrdersPerMonth?.ToString());
+            Track("MaxStaffUsers", org.MaxStaffUsers?.ToString(), request.MaxStaffUsers?.ToString());
+            Track("QuotaHardStopEnabled", org.QuotaHardStopEnabled.ToString(), newHardStop.ToString());
+            Track("QuotaGracePercent", org.QuotaGracePercent.ToString(), newGracePct.ToString());
+            Track("TrialGraceDays", org.TrialGraceDays.ToString(), newTrialGraceDays.ToString());
+
+            // Reset alert idempotency markers when limits are expanded or trial date shifts
+            if (org.TrialEndsAt != newTrialEndsAt)
+            {
+                org.LastTrialAlertStage = null;
+            }
+            if ((request.MaxOrdersPerMonth == null && org.MaxOrdersPerMonth != null) ||
+                (request.MaxOrdersPerMonth.HasValue && org.MaxOrdersPerMonth.HasValue && request.MaxOrdersPerMonth.Value > org.MaxOrdersPerMonth.Value))
+            {
+                org.LastOrderQuotaAlertMonth = null;
+                org.LastOrderQuotaAlertLevel = null;
+            }
+
+            org.Name = newName;
             org.CustomDomain = newDomain;
-            org.PlanTier = string.IsNullOrWhiteSpace(request.PlanTier) ? org.PlanTier : request.PlanTier.Trim();
-            org.TrialEndsAt = request.TrialEndsAt;
+            org.PlanTier = newPlan;
+            org.TrialEndsAt = newTrialEndsAt;
             org.MaxOrdersPerMonth = request.MaxOrdersPerMonth;
             org.MaxStaffUsers = request.MaxStaffUsers;
+            org.QuotaHardStopEnabled = newHardStop;
+            org.QuotaGracePercent = newGracePct;
+            org.TrialGraceDays = newTrialGraceDays;
+
+            if (auditLogs.Count > 0)
+            {
+                _db.TenantSubscriptionAuditLogs.AddRange(auditLogs);
+            }
 
             await _db.SaveChangesAsync(ct);
 
@@ -313,13 +437,49 @@ public sealed class PlatformTenantService : IPlatformTenantService
         }
     }
 
-    public async Task<JsonModel<bool>> UpdateTenantStatusAsync(Guid id, UpdateTenantStatusRequest request, CancellationToken ct = default)
+    public async Task<JsonModel<bool>> UpdateTenantStatusAsync(
+        Guid id,
+        UpdateTenantStatusRequest request,
+        CancellationToken ct = default,
+        Guid? actorUserId = null,
+        string? actorEmail = null)
     {
         using (_tenantContext.BeginPlatformScope())
         {
             var org = await _db.Organizations.FirstOrDefaultAsync(o => o.Id == id && !o.IsDeleted, ct);
             if (org == null)
                 return JsonModel<bool>.Error("Organization not found.", 404);
+
+            var reason = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim();
+            if (org.Status != request.Status)
+            {
+                _db.TenantSubscriptionAuditLogs.Add(new TenantSubscriptionAuditLog
+                {
+                    OrganizationId = org.Id,
+                    ActorUserId = actorUserId,
+                    ActorEmail = actorEmail,
+                    Action = "StatusChanged",
+                    FieldName = "Status",
+                    OldValue = org.Status.ToString(),
+                    NewValue = request.Status.ToString(),
+                    Reason = reason
+                });
+                org.LastTrialAlertStage = null;
+            }
+            if (org.IsActive != request.IsActive)
+            {
+                _db.TenantSubscriptionAuditLogs.Add(new TenantSubscriptionAuditLog
+                {
+                    OrganizationId = org.Id,
+                    ActorUserId = actorUserId,
+                    ActorEmail = actorEmail,
+                    Action = "StatusChanged",
+                    FieldName = "IsActive",
+                    OldValue = org.IsActive.ToString(),
+                    NewValue = request.IsActive.ToString(),
+                    Reason = reason
+                });
+            }
 
             org.Status = request.Status;
             org.IsActive = request.IsActive;

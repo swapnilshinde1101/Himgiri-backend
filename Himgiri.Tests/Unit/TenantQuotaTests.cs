@@ -51,6 +51,9 @@ public class TenantQuotaTests : IDisposable
             PlanTier = "Standard",
             MaxOrdersPerMonth = 2,
             MaxStaffUsers = 2,
+            QuotaHardStopEnabled = true,
+            QuotaGracePercent = 0,
+            TrialGraceDays = 0,
             IsActive = true
         });
 
@@ -208,6 +211,81 @@ public class TenantQuotaTests : IDisposable
     {
         var endUtc = IstDateHelper.ToIstDayEndUtc(new DateTime(2026, 12, 31));
         Assert.Equal(new DateTime(2026, 12, 31, 18, 29, 59, DateTimeKind.Utc), endUtc);
+    }
+
+    [Fact]
+    public async Task SoftLimitMode_AllowsOrdersPastQuota_AndFlagsUsage()
+    {
+        var org = await _db.Organizations.FindAsync(_orgId);
+        org!.QuotaHardStopEnabled = false;
+        org.QuotaGracePercent = 0;
+
+        var (startUtc, _) = IstDateHelper.GetCurrentMonthBoundariesUtc();
+        _db.Orders.Add(MakeOrder(startUtc.AddHours(1)));
+        _db.Orders.Add(MakeOrder(startUtc.AddHours(2))); // hits MaxOrdersPerMonth = 2
+        await _db.SaveChangesAsync();
+
+        var allowed = await _quota.EnsureCanCreateOrderAsync(_orgId);
+        Assert.Equal(200, allowed.StatusCode);
+
+        var usage = await _quota.GetTenantUsageAsync(_orgId);
+        Assert.True(usage!.IsOrderQuotaExceeded);
+        Assert.False(usage.IsOrderHardBlocked);
+    }
+
+    [Fact]
+    public async Task HardStopWithGracePercent_UsesDecimalFloorMath_AndBlocksAtEffectiveLimit()
+    {
+        Assert.Equal(110, TenantQuotaService.ComputeEffectiveOrderLimit(100, 10));
+        Assert.Equal(2, TenantQuotaService.ComputeEffectiveOrderLimit(2, 20)); // floor(2.4) = 2
+        Assert.Equal(3, TenantQuotaService.ComputeEffectiveOrderLimit(2, 50)); // floor(3.0) = 3
+
+        var org = await _db.Organizations.FindAsync(_orgId);
+        org!.QuotaHardStopEnabled = true;
+        org.QuotaGracePercent = 50; // effective limit = 3 for MaxOrdersPerMonth = 2
+
+        var (startUtc, _) = IstDateHelper.GetCurrentMonthBoundariesUtc();
+        _db.Orders.Add(MakeOrder(startUtc.AddHours(1)));
+        _db.Orders.Add(MakeOrder(startUtc.AddHours(2)));
+        await _db.SaveChangesAsync();
+
+        var inGrace = await _quota.EnsureCanCreateOrderAsync(_orgId);
+        Assert.Equal(200, inGrace.StatusCode);
+
+        var usage = await _quota.GetTenantUsageAsync(_orgId);
+        Assert.True(usage!.IsInOrderGracePeriod);
+        Assert.False(usage.IsOrderHardBlocked);
+        Assert.Equal(3, usage.EffectiveOrderLimit);
+
+        _db.Orders.Add(MakeOrder(startUtc.AddHours(3))); // hits effective limit = 3
+        await _db.SaveChangesAsync();
+
+        var blocked = await _quota.EnsureCanCreateOrderAsync(_orgId);
+        Assert.Equal(403, blocked.StatusCode);
+    }
+
+    [Fact]
+    public async Task ExpiredTrialWithinGraceDays_AllowsOrdersAndFlagsGrace_ThenBlocksAfterGrace()
+    {
+        var org = await _db.Organizations.FindAsync(_orgId);
+        org!.Status = OrganizationStatus.Trial;
+        org.TrialEndsAt = DateTime.UtcNow.AddDays(-1);
+        org.TrialGraceDays = 3;
+        await _db.SaveChangesAsync();
+
+        var allowed = await _quota.EnsureCanCreateOrderAsync(_orgId);
+        Assert.Equal(200, allowed.StatusCode);
+
+        var usage = await _quota.GetTenantUsageAsync(_orgId);
+        Assert.True(usage!.IsTrialExpired);
+        Assert.True(usage.IsInTrialGracePeriod);
+        Assert.False(usage.IsTrialHardBlocked);
+
+        org.TrialEndsAt = DateTime.UtcNow.AddDays(-4);
+        await _db.SaveChangesAsync();
+
+        var blocked = await _quota.EnsureCanCreateOrderAsync(_orgId);
+        Assert.Equal(403, blocked.StatusCode);
     }
 
     [Fact]
