@@ -282,7 +282,8 @@ public record UpdateTenantStatusRequest(
 );
 
 public record VerifyTenantDomainRequest(
-    bool IsVerified
+    bool IsVerified,
+    string? Reason = null
 );
 
 public record PublicPlatformBrandingDto(

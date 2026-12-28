@@ -221,6 +221,11 @@ public class StaffService : IStaffService
             return JsonModel<StaffMemberDto>.Error("Staff member not found.", 404);
         }
 
+        if (membership.User.IsPlatformSuperAdmin && !_db.IsPlatformBypass)
+        {
+            return JsonModel<StaffMemberDto>.Error("Forbidden: Cannot change role for a platform administrator.", 403);
+        }
+
         // Guard: Prevent self-demotion from SuperAdmin
         if (targetUserId == currentUserId && request.Role != AdminRole.SuperAdmin)
         {
@@ -261,6 +266,11 @@ public class StaffService : IStaffService
         if (membership == null)
         {
             return JsonModel<StaffMemberDto>.Error("Staff member not found.", 404);
+        }
+
+        if (membership.User.IsPlatformSuperAdmin && !_db.IsPlatformBypass)
+        {
+            return JsonModel<StaffMemberDto>.Error("Forbidden: Cannot change status for a platform administrator.", 403);
         }
 
         // Guard: Prevent self-deactivation
@@ -398,6 +408,11 @@ public class StaffService : IStaffService
             return JsonModel<StaffMemberDto>.Error("Staff member not found.", 404);
         }
 
+        if (membership.User.IsPlatformSuperAdmin && !_db.IsPlatformBypass)
+        {
+            return JsonModel<StaffMemberDto>.Error("Forbidden: Cannot modify permissions for a platform administrator.", 403);
+        }
+
         if (targetUserId == currentUserId && request.Permissions != null && !request.Permissions.Contains(Himgiri.Core.Security.Permissions.StaffManage))
         {
             return JsonModel<StaffMemberDto>.Error("You cannot revoke your own staff management permission.", 400);
@@ -447,6 +462,11 @@ public class StaffService : IStaffService
         if (membership == null)
         {
             return JsonModel<bool>.Error("Staff member not found.", 404);
+        }
+
+        if (membership.User.IsPlatformSuperAdmin && !_db.IsPlatformBypass)
+        {
+            return JsonModel<bool>.Error("Forbidden: Cannot remove a platform administrator.", 403);
         }
 
         if (targetUserId == currentUserId)
