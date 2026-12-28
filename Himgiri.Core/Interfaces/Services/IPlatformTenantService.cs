@@ -13,5 +13,6 @@ public interface IPlatformTenantService
     Task<JsonModel<bool>> UpdateTenantStatusAsync(Guid id, UpdateTenantStatusRequest request, CancellationToken ct = default, Guid? actorUserId = null, string? actorEmail = null);
     Task<JsonModel<bool>> VerifyTenantDomainAsync(Guid id, VerifyTenantDomainRequest request, CancellationToken ct = default, Guid? actorUserId = null, string? actorEmail = null);
     Task<JsonModel<LoginResponse>> ImpersonateTenantAsync(Guid userId, Guid tenantId, CancellationToken ct = default, string? actorEmail = null);
+    Task<JsonModel<LoginResponse>> ExitImpersonationAsync(Guid userId, Guid? previousOrganizationId = null, CancellationToken ct = default, string? actorEmail = null);
     Task<JsonModel<PublicTenantResolveDto>> ResolvePublicTenantAsync(string? host, string? slug, string requestHost, CancellationToken ct = default);
 }

@@ -54,10 +54,16 @@ public sealed class TenantResolutionMiddleware
             return;
         }
 
-        // 0. Platform operator endpoints: skip tenant scoping, but still enforce live DB
+        // 0. Platform operator & org-less auth endpoints: skip tenant scoping, but still enforce live DB
         // revocation (IsActive, PermissionVersion, IsPlatformSuperAdmin) so disabled or
         // demoted platform admins lose access immediately instead of waiting for JWT expiry.
-        if (path.StartsWith("/api/platform", StringComparison.OrdinalIgnoreCase))
+        var isPlatformPath = path.StartsWith("/api/platform", StringComparison.OrdinalIgnoreCase);
+        var isAuthUtilityPath = path.Equals("/api/auth/validate", StringComparison.OrdinalIgnoreCase)
+                                || path.Equals("/api/auth/change-password", StringComparison.OrdinalIgnoreCase)
+                                || path.Equals("/api/auth/switch-organization", StringComparison.OrdinalIgnoreCase);
+
+        if (isPlatformPath || (isAuthUtilityPath && context.User?.Identity?.IsAuthenticated == true &&
+            string.IsNullOrWhiteSpace(context.User.FindFirst("org_id")?.Value)))
         {
             if (context.User?.Identity?.IsAuthenticated == true)
             {
@@ -89,7 +95,10 @@ public sealed class TenantResolutionMiddleware
 
                 if (!platformUser.IsPlatformSuperAdmin)
                 {
-                    await WriteJsonError(context, StatusCodes.Status403Forbidden, "Platform administrator access revoked.");
+                    await WriteJsonError(
+                        context,
+                        isPlatformPath ? StatusCodes.Status403Forbidden : StatusCodes.Status401Unauthorized,
+                        isPlatformPath ? "Platform administrator access revoked." : "Token is missing organization context. Please log in again.");
                     return;
                 }
             }

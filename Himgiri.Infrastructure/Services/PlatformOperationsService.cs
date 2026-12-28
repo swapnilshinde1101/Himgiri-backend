@@ -391,19 +391,6 @@ public sealed class PlatformOperationsService : IPlatformOperationsService
             if (exists)
                 return JsonModel<PlatformOperatorDto>.Error("An account with this email already exists.", 409);
 
-            // Until org-less PlatformSuperAdmin JWTs are introduced, AuthService.LoginAsync requires
-            // at least one active UserOrganizationRole row so the new operator can log in immediately.
-            var homeOrgId = await _db.Organizations
-                .AsNoTracking()
-                .Where(o => !o.IsDeleted && o.IsActive)
-                .OrderByDescending(o => o.Id == TenantConstants.DefaultOrganizationId)
-                .ThenBy(o => o.CreatedAt)
-                .Select(o => o.Id)
-                .FirstOrDefaultAsync(ct);
-
-            if (homeOrgId == Guid.Empty)
-                return JsonModel<PlatformOperatorDto>.Error("No active organization exists to anchor the new operator login.", 400);
-
             var user = new AdminUser
             {
                 Id = Guid.NewGuid(),
@@ -417,34 +404,37 @@ public sealed class PlatformOperationsService : IPlatformOperationsService
                 CreatedAt = DateTime.UtcNow
             };
 
+            // PlatformSuperAdmin accounts are truly org-less — no fake tenant membership required.
             _db.AdminUsers.Add(user);
-            _db.UserOrganizationRoles.Add(new UserOrganizationRole
-            {
-                Id = Guid.NewGuid(),
-                UserId = user.Id,
-                OrganizationId = homeOrgId,
-                Role = AdminRole.SuperAdmin,
-                IsPrimaryAdmin = false,
-                IsActive = true,
-                CreatedAt = DateTime.UtcNow
-            });
 
-            _db.TenantSubscriptionAuditLogs.Add(new TenantSubscriptionAuditLog
+            // TenantSubscriptionAuditLogs requires an OrganizationId FK; attach only the audit row if an org exists.
+            var auditOrgId = await _db.Organizations
+                .AsNoTracking()
+                .Where(o => !o.IsDeleted && o.IsActive)
+                .OrderByDescending(o => o.Id == TenantConstants.DefaultOrganizationId)
+                .ThenBy(o => o.CreatedAt)
+                .Select(o => o.Id)
+                .FirstOrDefaultAsync(ct);
+
+            if (auditOrgId != Guid.Empty)
             {
-                OrganizationId = homeOrgId,
-                ActorUserId = actorUserId,
-                ActorEmail = actorEmail,
-                Action = "PlatformOperatorCreated",
-                FieldName = "IsPlatformSuperAdmin",
-                OldValue = null,
-                NewValue = user.Email,
-                Reason = "Added platform operator"
-            });
+                _db.TenantSubscriptionAuditLogs.Add(new TenantSubscriptionAuditLog
+                {
+                    OrganizationId = auditOrgId,
+                    ActorUserId = actorUserId,
+                    ActorEmail = actorEmail,
+                    Action = "PlatformOperatorCreated",
+                    FieldName = "IsPlatformSuperAdmin",
+                    OldValue = null,
+                    NewValue = user.Email,
+                    Reason = "Added org-less platform operator"
+                });
+            }
 
             await _db.SaveChangesAsync(ct);
 
             return new JsonModel<PlatformOperatorDto>(
-                new PlatformOperatorDto(user.Id, user.Name, user.Email, user.IsActive, false, null, null, 1, user.CreatedAt),
+                new PlatformOperatorDto(user.Id, user.Name, user.Email, user.IsActive, false, null, null, 0, user.CreatedAt),
                 "Platform operator created successfully.",
                 201);
         }
