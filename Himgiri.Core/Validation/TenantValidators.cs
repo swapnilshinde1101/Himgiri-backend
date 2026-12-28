@@ -119,3 +119,32 @@ public class ChangePasswordRequestValidator : AbstractValidator<ChangePasswordRe
             .WithMessage("New password must be different from your current password.");
     }
 }
+
+public class UpdatePlatformSettingsRequestValidator : AbstractValidator<UpdatePlatformSettingsRequest>
+{
+    public UpdatePlatformSettingsRequestValidator()
+    {
+        RuleFor(x => x.AppName).NotEmpty().MaximumLength(100);
+        RuleFor(x => x.Tagline).MaximumLength(200).When(x => !string.IsNullOrWhiteSpace(x.Tagline));
+        RuleFor(x => x.PoweredByText).MaximumLength(100).When(x => !string.IsNullOrWhiteSpace(x.PoweredByText));
+        RuleFor(x => x.SupportEmail).EmailAddress().MaximumLength(255).When(x => !string.IsNullOrWhiteSpace(x.SupportEmail));
+        RuleFor(x => x.AlertEmail).EmailAddress().MaximumLength(255).When(x => !string.IsNullOrWhiteSpace(x.AlertEmail));
+        RuleFor(x => x.LogoUrl)
+            .MaximumLength(500)
+            .Must(BeHttpOrHttpsUrl)
+            .WithMessage("Logo URL must be a valid http:// or https:// URL.")
+            .When(x => !string.IsNullOrWhiteSpace(x.LogoUrl));
+        RuleFor(x => x.FaviconUrl)
+            .MaximumLength(500)
+            .Must(BeHttpOrHttpsUrl)
+            .WithMessage("Favicon URL must be a valid http:// or https:// URL.")
+            .When(x => !string.IsNullOrWhiteSpace(x.FaviconUrl));
+    }
+
+    private static bool BeHttpOrHttpsUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return true;
+        return Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri)
+               && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+    }
+}

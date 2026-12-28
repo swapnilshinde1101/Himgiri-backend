@@ -284,3 +284,33 @@ public record UpdateTenantStatusRequest(
 public record VerifyTenantDomainRequest(
     bool IsVerified
 );
+
+public record PublicPlatformBrandingDto(
+    string AppName,
+    string? Tagline,
+    string? LogoUrl,
+    string? FaviconUrl,
+    string? SupportEmail,
+    string? PoweredByText
+);
+
+public record PlatformSettingsDto(
+    string AppName,
+    string? Tagline,
+    string? LogoUrl,
+    string? FaviconUrl,
+    string? SupportEmail,
+    string? PoweredByText,
+    string? AlertEmail,
+    DateTime? UpdatedAt
+);
+
+public record UpdatePlatformSettingsRequest(
+    string AppName,
+    string? Tagline = null,
+    string? LogoUrl = null,
+    string? FaviconUrl = null,
+    string? SupportEmail = null,
+    string? PoweredByText = null,
+    string? AlertEmail = null
+);

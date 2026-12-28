@@ -27,6 +27,7 @@ public sealed class TenantResolutionMiddleware
         "/hangfire",
         "/api/platform",
         "/api/public/tenants",
+        "/api/public/platform-branding",
         "/api/auth/login",
         "/api/auth/refresh",
         "/api/auth/logout",

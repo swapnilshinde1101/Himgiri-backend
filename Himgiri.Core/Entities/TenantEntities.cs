@@ -134,3 +134,18 @@ public class TenantSubscriptionAuditLog : BaseEntity
     public string? NewValue { get; set; }
     public string? Reason { get; set; }
 }
+
+/// <summary>
+/// Singleton global SaaS platform branding and operations settings managed by PlatformSuperAdmin.
+/// Intentionally does not implement ITenantEntity.
+/// </summary>
+public class PlatformSettings : BaseEntity
+{
+    public string AppName { get; set; } = Constants.TenantConstants.DefaultPlatformAppName;
+    public string? Tagline { get; set; }
+    public string? LogoUrl { get; set; }
+    public string? FaviconUrl { get; set; }
+    public string? SupportEmail { get; set; }
+    public string? PoweredByText { get; set; }
+    public string? AlertEmail { get; set; }
+}

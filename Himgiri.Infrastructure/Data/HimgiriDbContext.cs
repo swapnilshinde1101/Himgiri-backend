@@ -61,6 +61,7 @@ public class HimgiriDbContext : DbContext, IDataProtectionKeyContext
     public DbSet<OrganizationPaymentConfig> OrganizationPaymentConfigs => Set<OrganizationPaymentConfig>();
     public DbSet<OrganizationWhatsAppConfig> OrganizationWhatsAppConfigs => Set<OrganizationWhatsAppConfig>();
     public DbSet<TenantSubscriptionAuditLog> TenantSubscriptionAuditLogs => Set<TenantSubscriptionAuditLog>();
+    public DbSet<PlatformSettings> PlatformSettings => Set<PlatformSettings>();
     public DbSet<Himgiri.Infrastructure.Data.Models.SpGetItemsPagedResult> SpGetItemsPagedResults => Set<Himgiri.Infrastructure.Data.Models.SpGetItemsPagedResult>();
     public DbSet<Himgiri.Infrastructure.Data.Models.SpGetGradesPagedResult> SpGetGradesPagedResults => Set<Himgiri.Infrastructure.Data.Models.SpGetGradesPagedResult>();
     public DbSet<Himgiri.Infrastructure.Data.Models.SpGetCategoriesPagedResult> SpGetCategoriesPagedResults => Set<Himgiri.Infrastructure.Data.Models.SpGetCategoriesPagedResult>();
@@ -300,6 +301,18 @@ public class HimgiriDbContext : DbContext, IDataProtectionKeyContext
              .OnDelete(DeleteBehavior.Restrict);
         });
 
+        modelBuilder.Entity<PlatformSettings>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.AppName).IsRequired().HasMaxLength(100);
+            e.Property(x => x.Tagline).HasMaxLength(200);
+            e.Property(x => x.LogoUrl).HasMaxLength(500);
+            e.Property(x => x.FaviconUrl).HasMaxLength(500);
+            e.Property(x => x.SupportEmail).HasMaxLength(255);
+            e.Property(x => x.PoweredByText).HasMaxLength(100);
+            e.Property(x => x.AlertEmail).HasMaxLength(255);
+        });
+
         modelBuilder.Entity<OrganizationBranding>(e =>
         {
             e.HasKey(x => x.Id);
@@ -488,6 +501,19 @@ public class HimgiriDbContext : DbContext, IDataProtectionKeyContext
                 Slug = TenantConstants.DefaultOrganizationSlug,
                 Status = OrganizationStatus.Active,
                 PlanTier = "Enterprise",
+                IsActive = true,
+                IsDeleted = false,
+                CreatedAt = seedNow
+            }
+        );
+
+        modelBuilder.Entity<PlatformSettings>().HasData(
+            new PlatformSettings
+            {
+                Id = TenantConstants.DefaultPlatformSettingsId,
+                AppName = TenantConstants.DefaultPlatformAppName,
+                Tagline = TenantConstants.DefaultPlatformTagline,
+                PoweredByText = null,
                 IsActive = true,
                 IsDeleted = false,
                 CreatedAt = seedNow
