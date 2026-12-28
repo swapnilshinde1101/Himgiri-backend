@@ -28,4 +28,45 @@ public static class IstDateHelper
     {
         return calendarDate.Date.Subtract(IstOffset);
     }
+
+    // Returns the UTC instants bounding the current calendar month in India (1st of month 00:00 IST
+    // to 1st of next month 00:00 IST) so monthly order quotas roll over at IST midnight, not UTC.
+    public static (DateTime StartUtc, DateTime EndUtc) GetCurrentMonthBoundariesUtc()
+    {
+        var nowIst = DateTime.UtcNow.Add(IstOffset);
+        var monthStartIst = new DateTime(nowIst.Year, nowIst.Month, 1, 0, 0, 0, DateTimeKind.Unspecified);
+        var startUtc = DateTime.SpecifyKind(monthStartIst.Subtract(IstOffset), DateTimeKind.Utc);
+        var endUtc = DateTime.SpecifyKind(monthStartIst.AddMonths(1).Subtract(IstOffset), DateTimeKind.Utc);
+        return (startUtc, endUtc);
+    }
+
+    public static (DateTime StartUtc, DateTime EndUtc) GetPreviousMonthBoundariesUtc()
+    {
+        var nowIst = DateTime.UtcNow.Add(IstOffset);
+        var currentMonthStartIst = new DateTime(nowIst.Year, nowIst.Month, 1, 0, 0, 0, DateTimeKind.Unspecified);
+        var prevMonthStartIst = currentMonthStartIst.AddMonths(-1);
+        var startUtc = DateTime.SpecifyKind(prevMonthStartIst.Subtract(IstOffset), DateTimeKind.Utc);
+        var endUtc = DateTime.SpecifyKind(currentMonthStartIst.Subtract(IstOffset), DateTimeKind.Utc);
+        return (startUtc, endUtc);
+    }
+
+    // Returns 23:59:59 IST on the given calendar date as a UTC instant (18:29:59Z),
+    // preventing trial expiry from cutting off 18.5 hours early at 05:30 AM IST.
+    public static DateTime ToIstDayEndUtc(DateTime calendarDate)
+    {
+        var endOfDayIst = calendarDate.Date.AddDays(1).AddSeconds(-1);
+        return DateTime.SpecifyKind(endOfDayIst.Subtract(IstOffset), DateTimeKind.Utc);
+    }
+
+    public static DateTime DefaultTrialEndUtc(int trialDays = 14)
+    {
+        var targetDateIst = DateTime.UtcNow.Add(IstOffset).Date.AddDays(trialDays);
+        return ToIstDayEndUtc(targetDateIst);
+    }
+
+    public static string GetCurrentMonthKey()
+    {
+        var nowIst = DateTime.UtcNow.Add(IstOffset);
+        return $"{nowIst.Year:D4}-{nowIst.Month:D2}";
+    }
 }

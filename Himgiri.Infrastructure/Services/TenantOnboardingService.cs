@@ -3,6 +3,7 @@ using Himgiri.Core.Constants;
 using Himgiri.Core.DTOs;
 using Himgiri.Core.Entities;
 using Himgiri.Core.Enums;
+using Himgiri.Core.Helpers;
 using Himgiri.Core.Interfaces.Services;
 using Himgiri.Core.Models;
 using Himgiri.Infrastructure.Data;
@@ -40,7 +41,11 @@ public sealed class TenantOnboardingService : ITenantOnboardingService
         _logger = logger;
     }
 
-    public async Task<JsonModel<PlatformTenantDetailDto>> CreateTenantAsync(CreateTenantRequest request, CancellationToken ct = default)
+    public async Task<JsonModel<PlatformTenantDetailDto>> CreateTenantAsync(
+        CreateTenantRequest request,
+        CancellationToken ct = default,
+        Guid? actorUserId = null,
+        string? actorEmail = null)
     {
         if (request == null)
             return JsonModel<PlatformTenantDetailDto>.Error("Invalid request body.", 400);
@@ -128,6 +133,9 @@ public sealed class TenantOnboardingService : ITenantOnboardingService
             await using var transaction = await _db.Database.BeginTransactionAsync(ct);
             try
             {
+                var planTier = string.IsNullOrWhiteSpace(request.PlanTier) ? "Standard" : request.PlanTier.Trim();
+                var isTrial = string.Equals(planTier, "Trial", StringComparison.OrdinalIgnoreCase);
+
                 var org = new Organization
                 {
                     Id = Guid.NewGuid(),
@@ -135,10 +143,16 @@ public sealed class TenantOnboardingService : ITenantOnboardingService
                     Slug = slug,
                     CustomDomain = normalizedDomain,
                     IsCustomDomainVerified = false,
-                    Status = OrganizationStatus.Active,
-                    PlanTier = string.IsNullOrWhiteSpace(request.PlanTier) ? "Standard" : request.PlanTier.Trim(),
+                    Status = isTrial ? OrganizationStatus.Trial : OrganizationStatus.Active,
+                    PlanTier = planTier,
+                    TrialEndsAt = isTrial
+                        ? (request.TrialEndsAt?.ToUniversalTime() ?? IstDateHelper.DefaultTrialEndUtc(14))
+                        : request.TrialEndsAt?.ToUniversalTime(),
                     MaxOrdersPerMonth = request.MaxOrdersPerMonth,
                     MaxStaffUsers = request.MaxStaffUsers,
+                    QuotaHardStopEnabled = request.QuotaHardStopEnabled,
+                    QuotaGracePercent = Math.Clamp(request.QuotaGracePercent, 0, 100),
+                    TrialGraceDays = Math.Clamp(request.TrialGraceDays, 0, 30),
                     IsActive = true,
                     CreatedAt = DateTime.UtcNow
                 };
@@ -261,6 +275,17 @@ public sealed class TenantOnboardingService : ITenantOnboardingService
                 }
 
                 _db.UserOrganizationRoles.Add(membership);
+                _db.TenantSubscriptionAuditLogs.Add(new TenantSubscriptionAuditLog
+                {
+                    OrganizationId = org.Id,
+                    ActorUserId = actorUserId,
+                    ActorEmail = actorEmail,
+                    Action = "TenantCreated",
+                    FieldName = "PlanTier",
+                    OldValue = null,
+                    NewValue = $"{org.Status} / {org.PlanTier} (orders={org.MaxOrdersPerMonth?.ToString() ?? "unlimited"}, staff={org.MaxStaffUsers?.ToString() ?? "unlimited"}, hardStop={org.QuotaHardStopEnabled}, gracePct={org.QuotaGracePercent}%, trialGraceDays={org.TrialGraceDays})",
+                    Reason = "Initial onboarding"
+                });
 
                 await _db.SaveChangesAsync(ct);
                 await transaction.CommitAsync(ct);
@@ -295,7 +320,12 @@ public sealed class TenantOnboardingService : ITenantOnboardingService
                     paymentConfig.IsEnabled,
                     StaffCount: 1,
                     OrderCount: 0,
-                    org.CreatedAt
+                    org.CreatedAt,
+                    OrdersThisMonth: 0,
+                    IsTrialExpired: false,
+                    org.QuotaHardStopEnabled,
+                    org.QuotaGracePercent,
+                    org.TrialGraceDays
                 );
 
                 return new JsonModel<PlatformTenantDetailDto>(detail, "Organization onboarded successfully.", 201);

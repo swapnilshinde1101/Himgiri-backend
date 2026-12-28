@@ -182,6 +182,12 @@ RecurringJob.AddOrUpdate<Himgiri.Core.Interfaces.Services.IOrderService>(
     Cron.Daily
 );
 
+RecurringJob.AddOrUpdate<Himgiri.Core.Interfaces.Services.ITenantQuotaAlertJob>(
+    "tenant-quota-trial-alerts",
+    job => job.RunDailyAlertsAsync(default),
+    Cron.Daily
+);
+
 app.MapControllers();
 
 app.Run();

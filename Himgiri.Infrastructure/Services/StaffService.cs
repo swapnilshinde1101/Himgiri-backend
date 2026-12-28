@@ -23,11 +23,16 @@ public class StaffService : IStaffService
 {
     private readonly HimgiriDbContext _db;
     private readonly ILogger<StaffService>? _logger;
+    private readonly ITenantQuotaService? _quotaService;
 
-    public StaffService(HimgiriDbContext db, ILogger<StaffService>? logger = null)
+    public StaffService(
+        HimgiriDbContext db,
+        ILogger<StaffService>? logger = null,
+        ITenantQuotaService? quotaService = null)
     {
         _db = db;
         _logger = logger;
+        _quotaService = quotaService;
     }
 
     private Guid RequireActiveOrgId()
@@ -60,6 +65,17 @@ public class StaffService : IStaffService
                 !m.IsDeleted &&
                 m.User.IsActive &&
                 !m.User.IsDeleted, ct);
+    }
+
+    private async Task LockOrganizationRowAsync(Guid orgId, CancellationToken ct)
+    {
+        if (_db.Database.IsNpgsql())
+        {
+            // Serializes concurrent staff additions/reactivations per organization on Postgres
+            // so two requests cannot both slip past MaxStaffUsers.
+            await _db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM \"Organizations\" WHERE \"Id\" = {orgId} FOR UPDATE", ct);
+        }
     }
 
     public async Task<JsonModel<List<StaffMemberDto>>> GetAllStaffAsync(CancellationToken ct = default)
@@ -120,19 +136,33 @@ public class StaffService : IStaffService
             return JsonModel<StaffMemberDto>.Error("Password must be at least 8 characters.", 400);
         }
 
-        var emailExists = await _db.AdminUsers
-            .AnyAsync(u => u.Email.ToLower() == normalizedEmail && !u.IsDeleted, ct);
-
-        if (emailExists)
-        {
-            return JsonModel<StaffMemberDto>.Error("A staff member with this email already exists.", 400);
-        }
-
         var passwordHash = BCrypt.Net.BCrypt.HashPassword(request.Password.Trim(), 11);
 
         var customPerms = request.CustomPermissions != null && request.CustomPermissions.Count > 0
             ? string.Join(',', request.CustomPermissions.Where(p => Himgiri.Core.Security.Permissions.All.Contains(p)).Distinct())
             : null;
+
+        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        await LockOrganizationRowAsync(orgId, ct);
+
+        if (_quotaService != null)
+        {
+            var quotaCheck = await _quotaService.EnsureCanAddStaffAsync(orgId, ct);
+            if (quotaCheck.StatusCode != 200)
+            {
+                await transaction.RollbackAsync(ct);
+                return JsonModel<StaffMemberDto>.Error(quotaCheck.Message, quotaCheck.StatusCode);
+            }
+        }
+
+        var emailExists = await _db.AdminUsers
+            .AnyAsync(u => u.Email.ToLower() == normalizedEmail && !u.IsDeleted, ct);
+
+        if (emailExists)
+        {
+            await transaction.RollbackAsync(ct);
+            return JsonModel<StaffMemberDto>.Error("A staff member with this email already exists.", 400);
+        }
 
         var newUser = new AdminUser
         {
@@ -164,9 +194,11 @@ public class StaffService : IStaffService
         try
         {
             await _db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
         }
         catch (DbUpdateException)
         {
+            await transaction.RollbackAsync(ct);
             return JsonModel<StaffMemberDto>.Error("A staff member with this email already exists.", 400);
         }
 
@@ -246,16 +278,41 @@ public class StaffService : IStaffService
             }
         }
 
-        // Deactivate the tenant membership (does NOT lock out a multi-org operator from other tenants).
-        membership.IsActive = request.IsActive;
-        membership.User.PermissionVersion += 1;
-
-        if (!request.IsActive)
+        // Guard: Serialize reactivation with Organization row lock so concurrent reactivations
+        // cannot bypass MaxStaffUsers.
+        if (request.IsActive && !membership.IsActive)
         {
-            await RevokeActiveTokensForUserInOrgAsync(targetUserId, orgId, ct);
-        }
+            await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+            await LockOrganizationRowAsync(orgId, ct);
 
-        await _db.SaveChangesAsync(ct);
+            if (_quotaService != null)
+            {
+                var quotaCheck = await _quotaService.EnsureCanAddStaffAsync(orgId, ct);
+                if (quotaCheck.StatusCode != 200)
+                {
+                    await transaction.RollbackAsync(ct);
+                    return JsonModel<StaffMemberDto>.Error(quotaCheck.Message, quotaCheck.StatusCode);
+                }
+            }
+
+            membership.IsActive = true;
+            membership.User.PermissionVersion += 1;
+            await _db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+        else
+        {
+            // Deactivate the tenant membership (does NOT lock out a multi-org operator from other tenants).
+            membership.IsActive = request.IsActive;
+            membership.User.PermissionVersion += 1;
+
+            if (!request.IsActive)
+            {
+                await RevokeActiveTokensForUserInOrgAsync(targetUserId, orgId, ct);
+            }
+
+            await _db.SaveChangesAsync(ct);
+        }
 
         _logger?.LogInformation("Staff membership status updated in org {OrgId} for {Email}: IsActive = {IsActive}", orgId, membership.User.Email, membership.IsActive);
 

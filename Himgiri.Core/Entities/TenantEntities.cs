@@ -18,6 +18,16 @@ public class Organization : BaseEntity
     public int? MaxOrdersPerMonth { get; set; }
     public int? MaxStaffUsers { get; set; }
 
+    // Quota soft-limit & trial grace controls (default soft warn avoids blocking seasonal rushes)
+    public bool QuotaHardStopEnabled { get; set; } = false;
+    public int QuotaGracePercent { get; set; } = 0;
+    public int TrialGraceDays { get; set; } = 3;
+
+    // Alert idempotency markers so daily Hangfire jobs never send duplicate emails
+    public string? LastOrderQuotaAlertMonth { get; set; }
+    public int? LastOrderQuotaAlertLevel { get; set; }
+    public string? LastTrialAlertStage { get; set; }
+
     public OrganizationBranding? Branding { get; set; }
     public OrganizationPaymentConfig? PaymentConfig { get; set; }
     public OrganizationWhatsAppConfig? WhatsAppConfig { get; set; }
@@ -106,4 +116,21 @@ public class OrganizationWhatsAppConfig : BaseEntity, ITenantEntity
     public string? PhoneNumberId { get; set; }
     public string? SenderName { get; set; }
     public bool IsEnabled { get; set; } = false;
+}
+
+/// <summary>
+/// Platform-level audit trail for tenant subscription, status, trial, and quota changes.
+/// </summary>
+public class TenantSubscriptionAuditLog : BaseEntity
+{
+    public Guid OrganizationId { get; set; }
+    public Organization Organization { get; set; } = null!;
+
+    public Guid? ActorUserId { get; set; }
+    public string? ActorEmail { get; set; }
+    public string Action { get; set; } = string.Empty;
+    public string FieldName { get; set; } = string.Empty;
+    public string? OldValue { get; set; }
+    public string? NewValue { get; set; }
+    public string? Reason { get; set; }
 }

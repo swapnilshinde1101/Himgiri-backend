@@ -103,7 +103,15 @@ public record PlatformTenantSummaryDto(
     bool IsActive,
     int StaffCount,
     int OrderCount,
-    DateTime CreatedAt
+    DateTime CreatedAt,
+    int OrdersThisMonth = 0,
+    bool IsTrialExpired = false,
+    bool QuotaHardStopEnabled = false,
+    int QuotaGracePercent = 0,
+    int TrialGraceDays = 3,
+    bool IsInTrialGracePeriod = false,
+    bool IsInOrderGracePeriod = false,
+    bool IsOrderQuotaExceeded = false
 );
 
 public record PlatformTenantDetailDto(
@@ -123,7 +131,110 @@ public record PlatformTenantDetailDto(
     bool PaymentEnabled,
     int StaffCount,
     int OrderCount,
+    DateTime CreatedAt,
+    int OrdersThisMonth = 0,
+    bool IsTrialExpired = false,
+    bool QuotaHardStopEnabled = false,
+    int QuotaGracePercent = 0,
+    int TrialGraceDays = 3,
+    bool IsInTrialGracePeriod = false,
+    bool IsInOrderGracePeriod = false,
+    bool IsOrderQuotaExceeded = false
+);
+
+public record TenantUsageDto(
+    string PlanTier,
+    OrganizationStatus Status,
+    DateTime? TrialEndsAt,
+    bool IsTrialExpired,
+    int? TrialDaysRemaining,
+    int OrdersThisMonth,
+    int? MaxOrdersPerMonth,
+    int ActiveStaffCount,
+    int? MaxStaffUsers,
+    bool QuotaHardStopEnabled = false,
+    int QuotaGracePercent = 0,
+    int TrialGraceDays = 3,
+    DateTime? TrialGraceEndsAt = null,
+    bool IsInTrialGracePeriod = false,
+    bool IsTrialHardBlocked = false,
+    int? EffectiveOrderLimit = null,
+    bool IsInOrderGracePeriod = false,
+    bool IsOrderQuotaExceeded = false,
+    bool IsOrderHardBlocked = false
+);
+
+public record TenantSubscriptionAuditLogDto(
+    Guid Id,
+    Guid OrganizationId,
+    Guid? ActorUserId,
+    string? ActorEmail,
+    string Action,
+    string FieldName,
+    string? OldValue,
+    string? NewValue,
+    string? Reason,
     DateTime CreatedAt
+);
+
+public record PlatformTrialAlertDto(
+    Guid Id,
+    string Name,
+    string Slug,
+    string PlanTier,
+    DateTime TrialEndsAt,
+    int DaysRemaining,
+    bool IsExpired
+);
+
+public record PlatformQuotaAlertDto(
+    Guid Id,
+    string Name,
+    string Slug,
+    string PlanTier,
+    int OrdersThisMonth,
+    int? MaxOrdersPerMonth,
+    int? OrderUsagePercent,
+    int ActiveStaffCount,
+    int? MaxStaffUsers,
+    int? StaffUsagePercent
+);
+
+public record PlatformTopTenantDto(
+    Guid Id,
+    string Name,
+    string Slug,
+    OrganizationStatus Status,
+    string PlanTier,
+    int OrdersThisMonth,
+    decimal GmvThisMonth,
+    int ActiveStaffCount
+);
+
+public record PlatformRecentTenantDto(
+    Guid Id,
+    string Name,
+    string Slug,
+    OrganizationStatus Status,
+    string PlanTier,
+    DateTime CreatedAt
+);
+
+public record PlatformDashboardDto(
+    int TotalOrganizations,
+    int ActiveOrganizations,
+    int TrialOrganizations,
+    int SuspendedOrganizations,
+    int ExpiredTrialOrganizations,
+    int TotalActiveStaff,
+    int OrdersThisMonth,
+    int OrdersLastMonth,
+    decimal GmvThisMonth,
+    decimal GmvLastMonth,
+    List<PlatformTrialAlertDto> ExpiringTrials,
+    List<PlatformQuotaAlertDto> NearQuotaTenants,
+    List<PlatformTopTenantDto> TopTenantsThisMonth,
+    List<PlatformRecentTenantDto> RecentOrganizations
 );
 
 public record CreateTenantRequest(
@@ -144,7 +255,11 @@ public record CreateTenantRequest(
     PaymentMode PaymentMode = PaymentMode.PlatformManaged,
     int? MaxOrdersPerMonth = null,
     int? MaxStaffUsers = null,
-    bool ReuseExistingAdminUser = false
+    bool ReuseExistingAdminUser = false,
+    DateTime? TrialEndsAt = null,
+    bool QuotaHardStopEnabled = false,
+    int QuotaGracePercent = 0,
+    int TrialGraceDays = 3
 );
 
 public record UpdateTenantRequest(
@@ -153,12 +268,17 @@ public record UpdateTenantRequest(
     string PlanTier,
     DateTime? TrialEndsAt,
     int? MaxOrdersPerMonth,
-    int? MaxStaffUsers
+    int? MaxStaffUsers,
+    bool? QuotaHardStopEnabled = null,
+    int? QuotaGracePercent = null,
+    int? TrialGraceDays = null,
+    string? Reason = null
 );
 
 public record UpdateTenantStatusRequest(
     OrganizationStatus Status,
-    bool IsActive = true
+    bool IsActive = true,
+    string? Reason = null
 );
 
 public record VerifyTenantDomainRequest(
