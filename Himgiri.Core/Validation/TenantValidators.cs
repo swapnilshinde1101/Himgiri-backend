@@ -148,3 +148,30 @@ public class UpdatePlatformSettingsRequestValidator : AbstractValidator<UpdatePl
                && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
     }
 }
+
+public class PlatformResetPasswordRequestValidator : AbstractValidator<PlatformResetPasswordRequest>
+{
+    public PlatformResetPasswordRequestValidator()
+    {
+        RuleFor(x => x.NewPassword)
+            .NotEmpty()
+            .MinimumLength(8)
+            .MaximumLength(128)
+            .WithMessage("New password must be between 8 and 128 characters.");
+        RuleFor(x => x.Reason).MaximumLength(500).When(x => !string.IsNullOrWhiteSpace(x.Reason));
+    }
+}
+
+public class CreatePlatformOperatorRequestValidator : AbstractValidator<CreatePlatformOperatorRequest>
+{
+    public CreatePlatformOperatorRequestValidator()
+    {
+        RuleFor(x => x.Name).NotEmpty().MaximumLength(150);
+        RuleFor(x => x.Email).NotEmpty().EmailAddress().MaximumLength(200);
+        RuleFor(x => x.Password)
+            .NotEmpty()
+            .MinimumLength(8)
+            .MaximumLength(128)
+            .WithMessage("Password must be between 8 and 128 characters.");
+    }
+}

@@ -183,6 +183,7 @@ public static class ServiceExtensions
         services.AddScoped<ITenantOnboardingService, TenantOnboardingService>();
         services.AddScoped<ITenantSettingsService, TenantSettingsService>();
         services.AddScoped<IPlatformSettingsService, PlatformSettingsService>();
+        services.AddScoped<IPlatformOperationsService, PlatformOperationsService>();
         services.AddScoped<ITenantQuotaService, TenantQuotaService>();
         services.AddScoped<ITenantQuotaAlertJob, TenantQuotaAlertJob>();
         services.AddScoped<IPlatformTenantService, PlatformTenantService>();
