@@ -558,6 +558,43 @@ public sealed class PlatformTenantService : IPlatformTenantService
         }
     }
 
+    public async Task<JsonModel<LoginResponse>> ExitImpersonationAsync(
+        Guid userId,
+        Guid? previousOrganizationId = null,
+        CancellationToken ct = default,
+        string? actorEmail = null)
+    {
+        using (_tenantContext.BeginPlatformScope())
+        {
+            var response = await _authService.ExitImpersonationAsync(userId, ct);
+            if (response == null)
+                return JsonModel<LoginResponse>.Error("Unable to restore platform session.", 401);
+
+            if (previousOrganizationId.HasValue && previousOrganizationId.Value != Guid.Empty)
+            {
+                var orgExists = await _db.Organizations.AsNoTracking()
+                    .AnyAsync(o => o.Id == previousOrganizationId.Value && !o.IsDeleted, ct);
+                if (orgExists)
+                {
+                    _db.TenantSubscriptionAuditLogs.Add(new TenantSubscriptionAuditLog
+                    {
+                        OrganizationId = previousOrganizationId.Value,
+                        ActorUserId = userId,
+                        ActorEmail = actorEmail ?? response.Email,
+                        Action = "ExitedImpersonation",
+                        FieldName = "Session",
+                        OldValue = previousOrganizationId.Value.ToString(),
+                        NewValue = "Platform Console",
+                        Reason = "Exited school workspace"
+                    });
+                    await _db.SaveChangesAsync(ct);
+                }
+            }
+
+            return JsonModel<LoginResponse>.Success(response, "Returned to platform session.");
+        }
+    }
+
     public async Task<JsonModel<PublicTenantResolveDto>> ResolvePublicTenantAsync(
         string? host,
         string? slug,

@@ -118,4 +118,24 @@ public class PlatformTenantsController : BaseController
         }
         return StatusCode(result.StatusCode, result);
     }
+
+    [HttpPost("/api/platform/exit-impersonation")]
+    public async Task<IActionResult> ExitImpersonation(CancellationToken ct)
+    {
+        var (actorId, actorEmail) = GetActorClaims();
+        if (!actorId.HasValue)
+            return Unauthorized(JsonModel<LoginResponse>.Error("Invalid token.", 401));
+
+        var orgClaimRaw = User.FindFirstValue("org_id");
+        Guid? prevOrgId = Guid.TryParse(orgClaimRaw, out var parsedOrg) && parsedOrg != Guid.Empty ? parsedOrg : null;
+
+        var result = await _platformService.ExitImpersonationAsync(actorId.Value, prevOrgId, ct, actorEmail);
+        if (result.StatusCode == 200 && result.Data is not null)
+        {
+            RefreshTokenCookieHelper.AppendRefreshTokenCookie(Request, Response, result.Data.RefreshToken, _config, _env);
+            var safePayload = result.Data with { RefreshToken = string.Empty };
+            return StatusCode(result.StatusCode, JsonModel<LoginResponse>.Success(safePayload, result.Message));
+        }
+        return StatusCode(result.StatusCode, result);
+    }
 }
