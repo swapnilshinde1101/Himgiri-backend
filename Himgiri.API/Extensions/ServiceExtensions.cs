@@ -85,9 +85,9 @@ public static class ServiceExtensions
         {
             c.SwaggerDoc("v1", new OpenApiInfo
             {
-                Title = "Himgiri Goods API",
+                Title = $"{Himgiri.Core.Constants.TenantConstants.DefaultPlatformAppName} API",
                 Version = "v1",
-                Description = "DPS Hinjawadi School Kit Distribution Portal API"
+                Description = $"Multi-tenant {Himgiri.Core.Constants.TenantConstants.DefaultPlatformTagline} API"
             });
 
             // Auto-handle the Bearer prefix
@@ -182,6 +182,7 @@ public static class ServiceExtensions
         services.AddScoped<IPaymentConfigResolver, PaymentConfigResolver>();
         services.AddScoped<ITenantOnboardingService, TenantOnboardingService>();
         services.AddScoped<ITenantSettingsService, TenantSettingsService>();
+        services.AddScoped<IPlatformSettingsService, PlatformSettingsService>();
         services.AddScoped<ITenantQuotaService, TenantQuotaService>();
         services.AddScoped<ITenantQuotaAlertJob, TenantQuotaAlertJob>();
         services.AddScoped<IPlatformTenantService, PlatformTenantService>();

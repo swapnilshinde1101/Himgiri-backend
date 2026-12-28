@@ -154,7 +154,7 @@ if (app.Environment.IsDevelopment())
     app.UseSwagger();
     app.UseSwaggerUI(c =>
     {
-        c.SwaggerEndpoint("/swagger/v1/swagger.json", "Himgiri Goods API v1");
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", $"{Himgiri.Core.Constants.TenantConstants.DefaultPlatformAppName} API v1");
         c.RoutePrefix = "swagger";
     });
 }

@@ -28,17 +28,20 @@ public sealed class TenantOnboardingService : ITenantOnboardingService
     private readonly ITenantContext _tenantContext;
     private readonly ITenantResolverService _resolver;
     private readonly ILogger<TenantOnboardingService> _logger;
+    private readonly IPlatformSettingsService? _platformSettings;
 
     public TenantOnboardingService(
         HimgiriDbContext db,
         ITenantContext tenantContext,
         ITenantResolverService resolver,
-        ILogger<TenantOnboardingService> logger)
+        ILogger<TenantOnboardingService> logger,
+        IPlatformSettingsService? platformSettings = null)
     {
         _db = db;
         _tenantContext = tenantContext;
         _resolver = resolver;
         _logger = logger;
+        _platformSettings = platformSettings;
     }
 
     public async Task<JsonModel<PlatformTenantDetailDto>> CreateTenantAsync(
@@ -157,6 +160,15 @@ public sealed class TenantOnboardingService : ITenantOnboardingService
                     CreatedAt = DateTime.UtcNow
                 };
 
+                var platformTagline = TenantConstants.DefaultPlatformTagline;
+                if (_platformSettings != null)
+                {
+                    var pb = await _platformSettings.GetPublicBrandingAsync(ct);
+                    platformTagline = !string.IsNullOrWhiteSpace(pb.Tagline)
+                        ? pb.Tagline
+                        : $"Powered by {pb.AppName}";
+                }
+
                 var branding = new OrganizationBranding
                 {
                     Id = Guid.NewGuid(),
@@ -167,7 +179,7 @@ public sealed class TenantOnboardingService : ITenantOnboardingService
                     AccentColor = string.IsNullOrWhiteSpace(request.AccentColor) ? "#10B981" : request.AccentColor.Trim(),
                     SupportEmail = string.IsNullOrWhiteSpace(request.SupportEmail) ? adminEmail : request.SupportEmail.Trim(),
                     SupportPhone = request.SupportPhone?.Trim(),
-                    FooterText = $"{org.Name} — Official School Kit Portal",
+                    FooterText = $"{org.Name} — {platformTagline}",
                     InvoiceFooterNote = $"{org.Name} — Dispatch & Logistics Manifest",
                     IsActive = true,
                     CreatedAt = DateTime.UtcNow

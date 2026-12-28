@@ -24,6 +24,7 @@ public class OrderNotificationService : IOrderNotificationService
     private readonly ITenantContext _tenantContext;
     private readonly IConfiguration _config;
     private readonly ILogger<OrderNotificationService> _logger;
+    private readonly IPlatformSettingsService? _platformSettings;
 
     public OrderNotificationService(
         HimgiriDbContext db,
@@ -33,7 +34,8 @@ public class OrderNotificationService : IOrderNotificationService
         IOrderService orderService,
         ITenantContext tenantContext,
         IConfiguration config,
-        ILogger<OrderNotificationService> logger)
+        ILogger<OrderNotificationService> logger,
+        IPlatformSettingsService? platformSettings = null)
     {
         _db = db;
         _emailService = emailService;
@@ -43,6 +45,7 @@ public class OrderNotificationService : IOrderNotificationService
         _tenantContext = tenantContext;
         _config = config;
         _logger = logger;
+        _platformSettings = platformSettings;
     }
 
     // These templates interpolate customer-supplied free text (name, address, cancellation reason)
@@ -96,7 +99,19 @@ public class OrderNotificationService : IOrderNotificationService
 
         var primaryColor = !string.IsNullOrWhiteSpace(org?.Branding?.PrimaryColor) ? org!.Branding!.PrimaryColor : "#0F172A";
         var secondaryColor = !string.IsNullOrWhiteSpace(org?.Branding?.SecondaryColor) ? org!.Branding!.SecondaryColor : "#0284C7";
-        var footerText = !string.IsNullOrWhiteSpace(org?.Branding?.FooterText) ? org!.Branding!.FooterText : "Official School Kit Distribution Portal";
+        var footerText = org?.Branding?.FooterText;
+        if (string.IsNullOrWhiteSpace(footerText))
+        {
+            if (_platformSettings != null)
+            {
+                var pb = await _platformSettings.GetPublicBrandingAsync(ct);
+                footerText = !string.IsNullOrWhiteSpace(pb.Tagline) ? pb.Tagline : $"Powered by {pb.AppName}";
+            }
+            else
+            {
+                footerText = Himgiri.Core.Constants.TenantConstants.DefaultPlatformTagline;
+            }
+        }
 
         var supportParts = new[] { org?.Branding?.SupportEmail, org?.Branding?.SupportPhone }
             .Where(s => !string.IsNullOrWhiteSpace(s))
