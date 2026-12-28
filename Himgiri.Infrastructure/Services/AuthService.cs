@@ -193,7 +193,7 @@ public class AuthService : IAuthService
 
         var expiry = DateTime.UtcNow.Add(AccessTokenLifetime);
         var token = GenerateToken(user, targetOrg.Id, effectiveRole, permissions, impersonatedByUserId);
-        var (refreshToken, _) = IssueRefreshToken(user.Id, targetOrg.Id);
+        var (refreshToken, _) = IssueRefreshToken(user.Id, targetOrg.Id, impersonatedByUserId);
 
         await _db.SaveChangesAsync(ct);
 
@@ -316,13 +316,13 @@ public class AuthService : IAuthService
         var permissions = membership?.GetEffectivePermissions()
                           ?? Core.Security.RolePermissionMapping.GetPermissionsForRole(effectiveRole);
 
-        // Rotate: issue a new pair, revoke the old one and link it to its replacement.
-        var (newRefreshToken, newRefreshTokenId) = IssueRefreshToken(user.Id, targetOrgId);
+        // Rotate: issue a new pair, preserve impersonation metadata, revoke the old one and link it.
+        var (newRefreshToken, newRefreshTokenId) = IssueRefreshToken(user.Id, targetOrgId, existing.ImpersonatedByUserId);
 
         existing.RevokedAt = DateTime.UtcNow;
         existing.ReplacedByTokenId = newRefreshTokenId;
 
-        var newAccessToken = GenerateToken(user, targetOrgId, effectiveRole, permissions);
+        var newAccessToken = GenerateToken(user, targetOrgId, effectiveRole, permissions, existing.ImpersonatedByUserId);
         var newExpiry = DateTime.UtcNow.Add(AccessTokenLifetime);
 
         await _db.SaveChangesAsync(ct);
@@ -402,7 +402,7 @@ public class AuthService : IAuthService
     // else it's doing in the same unit of work (e.g. revoking the token being rotated out).
     // BaseEntity.Id is generated client-side at construction, so the Id is known immediately
     // without a round-trip to the database.
-    private (string RawToken, Guid TokenId) IssueRefreshToken(Guid userId, Guid activeOrganizationId)
+    private (string RawToken, Guid TokenId) IssueRefreshToken(Guid userId, Guid activeOrganizationId, Guid? impersonatedByUserId = null)
     {
         var rawToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
 
@@ -410,6 +410,7 @@ public class AuthService : IAuthService
         {
             UserId = userId,
             ActiveOrganizationId = activeOrganizationId == Guid.Empty ? null : activeOrganizationId,
+            ImpersonatedByUserId = impersonatedByUserId,
             TokenHash = HashToken(rawToken),
             ExpiresAt = DateTime.UtcNow.Add(RefreshTokenLifetime)
         };

@@ -25,7 +25,6 @@ public sealed class TenantResolutionMiddleware
     {
         "/swagger",
         "/hangfire",
-        "/api/platform",
         "/api/public/tenants",
         "/api/public/platform-branding",
         "/api/auth/login",
@@ -51,6 +50,50 @@ public sealed class TenantResolutionMiddleware
         if (HttpMethods.IsOptions(context.Request.Method) ||
             SkippedPrefixes.Any(p => path.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
         {
+            await _next(context);
+            return;
+        }
+
+        // 0. Platform operator endpoints: skip tenant scoping, but still enforce live DB
+        // revocation (IsActive, PermissionVersion, IsPlatformSuperAdmin) so disabled or
+        // demoted platform admins lose access immediately instead of waiting for JWT expiry.
+        if (path.StartsWith("/api/platform", StringComparison.OrdinalIgnoreCase))
+        {
+            if (context.User?.Identity?.IsAuthenticated == true)
+            {
+                var platformUserIdRaw = context.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                if (!Guid.TryParse(platformUserIdRaw, out var platformUserId))
+                {
+                    await WriteJsonError(context, StatusCodes.Status401Unauthorized, "Invalid authentication token.");
+                    return;
+                }
+
+                var platformUser = await db.AdminUsers
+                    .AsNoTracking()
+                    .Where(u => u.Id == platformUserId && !u.IsDeleted)
+                    .Select(u => new { u.IsActive, u.PermissionVersion, u.IsPlatformSuperAdmin })
+                    .FirstOrDefaultAsync(context.RequestAborted);
+
+                if (platformUser is null || !platformUser.IsActive)
+                {
+                    await WriteJsonError(context, StatusCodes.Status401Unauthorized, "Account is disabled or no longer exists.");
+                    return;
+                }
+
+                var platformPvRaw = context.User.FindFirst("pv")?.Value;
+                if (int.TryParse(platformPvRaw, out var platformTokenPv) && platformUser.PermissionVersion != platformTokenPv)
+                {
+                    await WriteJsonError(context, StatusCodes.Status401Unauthorized, "Permissions changed. Please log in again.");
+                    return;
+                }
+
+                if (!platformUser.IsPlatformSuperAdmin)
+                {
+                    await WriteJsonError(context, StatusCodes.Status403Forbidden, "Platform administrator access revoked.");
+                    return;
+                }
+            }
+
             await _next(context);
             return;
         }

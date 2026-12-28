@@ -490,7 +490,12 @@ public sealed class PlatformTenantService : IPlatformTenantService
         }
     }
 
-    public async Task<JsonModel<bool>> VerifyTenantDomainAsync(Guid id, VerifyTenantDomainRequest request, CancellationToken ct = default)
+    public async Task<JsonModel<bool>> VerifyTenantDomainAsync(
+        Guid id,
+        VerifyTenantDomainRequest request,
+        CancellationToken ct = default,
+        Guid? actorUserId = null,
+        string? actorEmail = null)
     {
         using (_tenantContext.BeginPlatformScope())
         {
@@ -501,6 +506,21 @@ public sealed class PlatformTenantService : IPlatformTenantService
             if (string.IsNullOrWhiteSpace(org.CustomDomain))
                 return JsonModel<bool>.Error("Set a custom domain before toggling verification.", 400);
 
+            if (org.IsCustomDomainVerified != request.IsVerified)
+            {
+                _db.TenantSubscriptionAuditLogs.Add(new TenantSubscriptionAuditLog
+                {
+                    OrganizationId = org.Id,
+                    ActorUserId = actorUserId,
+                    ActorEmail = actorEmail,
+                    Action = "DomainVerificationChanged",
+                    FieldName = "IsCustomDomainVerified",
+                    OldValue = org.IsCustomDomainVerified.ToString(),
+                    NewValue = request.IsVerified.ToString(),
+                    Reason = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim()
+                });
+            }
+
             org.IsCustomDomainVerified = request.IsVerified;
             await _db.SaveChangesAsync(ct);
 
@@ -509,13 +529,30 @@ public sealed class PlatformTenantService : IPlatformTenantService
         }
     }
 
-    public async Task<JsonModel<LoginResponse>> ImpersonateTenantAsync(Guid userId, Guid tenantId, CancellationToken ct = default)
+    public async Task<JsonModel<LoginResponse>> ImpersonateTenantAsync(
+        Guid userId,
+        Guid tenantId,
+        CancellationToken ct = default,
+        string? actorEmail = null)
     {
         using (_tenantContext.BeginPlatformScope())
         {
             var response = await _authService.SwitchOrganizationAsync(userId, tenantId, ct, impersonatedByUserId: userId);
             if (response == null)
                 return JsonModel<LoginResponse>.Error("Organization not found or inactive.", 404);
+
+            _db.TenantSubscriptionAuditLogs.Add(new TenantSubscriptionAuditLog
+            {
+                OrganizationId = tenantId,
+                ActorUserId = userId,
+                ActorEmail = actorEmail ?? response.Email,
+                Action = "Impersonated",
+                FieldName = "Session",
+                OldValue = null,
+                NewValue = $"Entered /s/{response.ActiveOrganizationSlug}",
+                Reason = "Platform support access"
+            });
+            await _db.SaveChangesAsync(ct);
 
             return JsonModel<LoginResponse>.Success(response, "Switched into organization scope.");
         }

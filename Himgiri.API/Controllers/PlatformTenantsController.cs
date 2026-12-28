@@ -97,18 +97,19 @@ public class PlatformTenantsController : BaseController
     [HttpPost("{id:guid}/verify-domain")]
     public async Task<IActionResult> VerifyDomain(Guid id, [FromBody] VerifyTenantDomainRequest request, CancellationToken ct)
     {
-        var result = await _platformService.VerifyTenantDomainAsync(id, request, ct);
+        var (actorId, actorEmail) = GetActorClaims();
+        var result = await _platformService.VerifyTenantDomainAsync(id, request, ct, actorId, actorEmail);
         return StatusCode(result.StatusCode, result);
     }
 
     [HttpPost("{id:guid}/impersonate")]
     public async Task<IActionResult> Impersonate(Guid id, CancellationToken ct)
     {
-        var userIdRaw = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (!Guid.TryParse(userIdRaw, out var userId))
+        var (actorId, actorEmail) = GetActorClaims();
+        if (!actorId.HasValue)
             return Unauthorized(JsonModel<LoginResponse>.Error("Invalid token.", 401));
 
-        var result = await _platformService.ImpersonateTenantAsync(userId, id, ct);
+        var result = await _platformService.ImpersonateTenantAsync(actorId.Value, id, ct, actorEmail);
         if (result.StatusCode == 200 && result.Data is not null)
         {
             RefreshTokenCookieHelper.AppendRefreshTokenCookie(Request, Response, result.Data.RefreshToken, _config, _env);

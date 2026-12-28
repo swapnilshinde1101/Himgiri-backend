@@ -51,6 +51,9 @@ public class RefreshToken : BaseEntity
     public Guid? ActiveOrganizationId { get; set; }
     public Organization? ActiveOrganization { get; set; }
 
+    // Preserved across refresh rotations so impersonated_by claim never drops after 15 minutes.
+    public Guid? ImpersonatedByUserId { get; set; }
+
     // SHA-256 hash of the raw token — the raw value is only ever seen by the client,
     // never persisted, same principle as a password hash.
     public string TokenHash { get; set; } = string.Empty;
